@@ -1,10 +1,8 @@
 // =========================================================================
 // MODULE BUDGET : dépenses du voyage (avant + sur place) + Corentin / Amandine
-// Chaque ligne : { id, name, amount, cat, phase, booked, paidCorentin, paidAmandine }
-//   - paidCorentin && paidAmandine => chacun a payé sa part (50/50), soldé à 0 € de dette
-//   - paidCorentin seul          => Corentin a tout avancé, Amandine lui doit la moitié
-//   - paidAmandine seul          => Amandine a tout avancé, Corentin lui doit la moitié
-//   - aucun des deux             => reste à payer (réservé ou à réserver)
+// Chaque ligne : { id, name, amount, cat, phase, booked, paidCorentin, paidAmandine, night? }
+//   - Les lignes de nuitées (b04..b10 / night 1..7) récupèrent automatiquement
+//     le nom de l'hôtel et la zone concernée depuis le module Hébergements.
 // =========================================================================
 const BUDGET_KEY = "iceland_budget_v1";
 const BUDGET_TS_KEY = "iceland_budget_updated_at";
@@ -19,18 +17,38 @@ const BUDGET_CATS = {
   autre:       { label: "Autre",        emoji: "🧾", color: "#b4c4da" }
 };
 
+const BUDGET_NIGHT_ID_MAP = {
+  b04: 1,
+  b05: 2,
+  b06: 3,
+  b07: 4,
+  b08: 5,
+  b09: 6,
+  b10: 7
+};
+
+const BUDGET_FALLBACK_ZONES = {
+  1: "Zone Selfoss",
+  2: "Zone Vík í Mýrdal",
+  3: "Zone Skaftafell / Hof",
+  4: "Zone Jökulsárlón / Glaciers",
+  5: "Zone Hella / Repli Ouest",
+  6: "Zone Flúðir / Cercle d'Or",
+  7: "Zone Aéroport Keflavík"
+};
+
 // Tableau d'origine
 const BUDGET_DEFAULTS = [
   { id: "b01", name: "Vol",                 amount: 284.48, cat: "transport",   phase: "avant", booked: true,  paidCorentin: true,  paidAmandine: false },
   { id: "b02", name: "Grotte Vatnajökull",  amount: 275,    cat: "activite",    phase: "avant", booked: true,  paidCorentin: false, paidAmandine: false },
   { id: "b03", name: "Secret Lagoon",       amount: 62,     cat: "activite",    phase: "avant", booked: true,  paidCorentin: true,  paidAmandine: false },
-  { id: "b04", name: "Nuit 1 - Hella",      amount: 81,     cat: "hebergement", phase: "avant", booked: false, paidCorentin: false, paidAmandine: false },
-  { id: "b05", name: "Nuit 2 - Vik",        amount: 123,    cat: "hebergement", phase: "avant", booked: false, paidCorentin: false, paidAmandine: false },
-  { id: "b06", name: "Nuit 3 - Skaftafell", amount: 224,    cat: "hebergement", phase: "avant", booked: false, paidCorentin: false, paidAmandine: false },
-  { id: "b07", name: "Nuit 4 - Jökulsárlón",amount: 145,    cat: "hebergement", phase: "avant", booked: false, paidCorentin: false, paidAmandine: false },
-  { id: "b08", name: "Nuit 5 - Hella",      amount: 81,     cat: "hebergement", phase: "avant", booked: false, paidCorentin: false, paidAmandine: false },
-  { id: "b09", name: "Nuit 6 - Flúðir",     amount: 146,    cat: "hebergement", phase: "avant", booked: false, paidCorentin: false, paidAmandine: false },
-  { id: "b10", name: "Nuit 7 - Aéroport",   amount: 0,      cat: "hebergement", phase: "avant", booked: false, paidCorentin: false, paidAmandine: false },
+  { id: "b04", name: "Nuit 1 - Hella",      amount: 81,     cat: "hebergement", phase: "avant", booked: false, paidCorentin: false, paidAmandine: false, night: 1 },
+  { id: "b05", name: "Nuit 2 - Vik",        amount: 123,    cat: "hebergement", phase: "avant", booked: false, paidCorentin: false, paidAmandine: false, night: 2 },
+  { id: "b06", name: "Nuit 3 - Skaftafell", amount: 224,    cat: "hebergement", phase: "avant", booked: false, paidCorentin: false, paidAmandine: false, night: 3 },
+  { id: "b07", name: "Nuit 4 - Jökulsárlón",amount: 145,    cat: "hebergement", phase: "avant", booked: false, paidCorentin: false, paidAmandine: false, night: 4 },
+  { id: "b08", name: "Nuit 5 - Hella",      amount: 81,     cat: "hebergement", phase: "avant", booked: false, paidCorentin: false, paidAmandine: false, night: 5 },
+  { id: "b09", name: "Nuit 6 - Flúðir",     amount: 146,    cat: "hebergement", phase: "avant", booked: false, paidCorentin: false, paidAmandine: false, night: 6 },
+  { id: "b10", name: "Nuit 7 - Aéroport",   amount: 0,      cat: "hebergement", phase: "avant", booked: false, paidCorentin: false, paidAmandine: false, night: 7 },
   { id: "b11", name: "Location voiture",    amount: 850,    cat: "voiture",     phase: "avant", booked: false, paidCorentin: false, paidAmandine: false },
   { id: "b12", name: "Bus vers Paris",      amount: null,   cat: "transport",   phase: "avant", booked: false, paidCorentin: false, paidAmandine: false },
   { id: "b13", name: "Nourriture valise",   amount: null,   cat: "nourriture",  phase: "avant", booked: false, paidCorentin: false, paidAmandine: false },
@@ -41,6 +59,59 @@ const BUDGET_DEFAULTS = [
 let budgetFilter = "all";
 let budgetSaveTimer = null;
 let budgetHasPendingSave = false;
+
+function detectBudgetNight(item) {
+  if (!item) return null;
+  if (item.night && Number(item.night) >= 1 && Number(item.night) <= 7) return Number(item.night);
+  if (item.id && BUDGET_NIGHT_ID_MAP[item.id]) return BUDGET_NIGHT_ID_MAP[item.id];
+  const m = String(item.name || "").match(/^Nuit\s*([1-7])/i);
+  return m ? Number(m[1]) : null;
+}
+
+// Récupère les infos d'hébergement (nom de l'hôtel + zone) même avant le chargement de nuits.js
+function getBudgetLodgingInfo(nightNum) {
+  const n = Number(nightNum);
+  if (!n || n < 1 || n > 7) return null;
+  if (typeof getLodgingByNight === "function") {
+    return getLodgingByNight(n);
+  }
+  try {
+    const raw = JSON.parse(localStorage.getItem("iceland_lodgings_data_v11") || "[]");
+    const found = Array.isArray(raw) ? raw.find((x, idx) => (Number(x.night) || idx + 1) === n) : null;
+    return {
+      night: n,
+      name: (found && found.name) || "",
+      location: (found && found.location) || BUDGET_FALLBACK_ZONES[n] || ""
+    };
+  } catch (e) {
+    return { night: n, name: "", location: BUDGET_FALLBACK_ZONES[n] || "" };
+  }
+}
+
+function resolveBudgetDisplay(item) {
+  const night = detectBudgetNight(item);
+  if (!night) {
+    return { night: null, title: item.name, zone: "", hasHotel: false };
+  }
+  const lodging = getBudgetLodgingInfo(night);
+  const hotelName = lodging && lodging.name ? lodging.name.trim() : "";
+  const zone = (lodging && lodging.location ? lodging.location.trim() : "") || BUDGET_FALLBACK_ZONES[night] || "";
+
+  if (hotelName) {
+    return {
+      night,
+      title: `Nuit ${night} · ${hotelName}`,
+      zone,
+      hasHotel: true
+    };
+  }
+  return {
+    night,
+    title: zone ? `Nuit ${night} · ${zone}` : item.name,
+    zone,
+    hasHotel: false
+  };
+}
 
 function normalizeBudgetItem(item) {
   let paidCorentin = false;
@@ -60,8 +131,11 @@ function normalizeBudgetItem(item) {
     paidCorentin = true;
   }
 
+  const night = detectBudgetNight(item);
+
   return {
     ...item,
+    night,
     booked: Boolean(item.booked),
     paidCorentin,
     paidAmandine,
@@ -110,7 +184,6 @@ async function flushBudgetToCloud() {
       return;
     }
 
-    // Ne libère le verrou que si aucune nouvelle modif locale n'a eu lieu pendant l'envoi
     if (getLocalBudgetTimestamp() <= syncTs) {
       budgetHasPendingSave = false;
     }
@@ -139,7 +212,6 @@ function saveBudget(list) {
 // Appelé par syncTransport() lors d'une mise à jour reçue depuis Supabase
 window.applyBudgetFromCloud = function (rawNotes) {
   if (!rawNotes) return;
-  // Si l'utilisateur vient de modifier localement et que l'envoi est en cours, ne pas écraser
   if (budgetHasPendingSave) return;
 
   try {
@@ -166,7 +238,6 @@ window.applyBudgetFromCloud = function (rawNotes) {
     if (cloudTs > 0) localStorage.setItem(BUDGET_TS_KEY, String(cloudTs));
 
     renderBudgetSummary(normalized);
-    // Ne pas recréer la liste si l'utilisateur est en train de taper dans un champ du budget
     const active = document.activeElement;
     const isEditingBudget = active && active.closest && active.closest("#bdList");
     if (!isEditingBudget) {
@@ -204,7 +275,6 @@ function budgetTotals(list) {
     t.total += a;
 
     if (i.paidCorentin && i.paidAmandine) {
-      // Chacun a payé sa moitié (50/50) : la ligne est entièrement réglée sans dette
       t.paid += a;
       t.paidCorentin += a / 2;
       t.paidAmandine += a / 2;
@@ -245,13 +315,11 @@ function renderBudgetSummary(list) {
   set("bdPhasePlace", budgetEur(t.place));
   set("bdDonutTotal", budgetEur(t.total));
 
-  // Détail Corentin vs Amandine
   set("bdPaidCorentin", budgetEur(t.paidCorentin));
   set("bdPaidAmandine", budgetEur(t.paidAmandine));
   set("bdCountCorentin", t.countCorentin <= 1 ? `${t.countCorentin} dépense payée` : `${t.countCorentin} dépenses payées`);
   set("bdCountAmandine", t.countAmandine <= 1 ? `${t.countAmandine} dépense payée` : `${t.countAmandine} dépenses payées`);
 
-  // Calcul de ce que l'un doit à l'autre (partage 50/50 des dépenses déjà réglées)
   const banner = document.getElementById("bdBalanceBanner");
   const balText = document.getElementById("bdBalanceText");
   const balSub = document.getElementById("bdBalanceSub");
@@ -288,7 +356,6 @@ function renderBudgetSummary(list) {
                                        : `${t.missing} lignes sans montant : le total est incomplet.`;
   }
 
-  // Camembert (conic-gradient) + légende
   const entries = Object.keys(BUDGET_CATS).map(k => ({ k, v: t.cats[k] || 0 })).filter(e => e.v > 0).sort((a, b) => b.v - a.v);
   const donut = document.getElementById("bdDonut");
   if (donut) {
@@ -314,6 +381,7 @@ function budgetRowHtml(raw) {
   const c = BUDGET_CATS[i.cat] || BUDGET_CATS.autre;
   const isPlace = i.phase === "place";
   const isBoth = i.paidCorentin && i.paidAmandine;
+  const resolved = resolveBudgetDisplay(i);
 
   const st = isBoth
     ? "st-both"
@@ -332,13 +400,18 @@ function budgetRowHtml(raw) {
     </button>
   `;
 
+  const nameControl = resolved.night
+    ? `<button type="button" class="bd-name bd-name-linked" onclick="if(typeof openLodgingModal==='function')openLodgingModal(${resolved.night - 1})" title="Modifier l'hébergement de la Nuit ${resolved.night}">${escapeHtml(resolved.title)}</button>`
+    : `<input class="bd-name" type="text" value="${escapeHtml(resolved.title)}" onchange="budgetSetName('${i.id}', this.value)" aria-label="Nom de la dépense" />`;
+
   return `
     <div class="bd-row ${st}">
       <button type="button" class="bd-ico" style="--c:${c.color}" onclick="budgetCycleCat('${i.id}')" title="Changer la catégorie" aria-label="Catégorie : ${c.label}">${c.emoji}</button>
       <div class="bd-main">
-        <input class="bd-name" type="text" value="${escapeHtml(i.name)}" onchange="budgetSetName('${i.id}', this.value)" aria-label="Nom de la dépense" />
+        ${nameControl}
         <div class="bd-subline">
           <button type="button" class="bd-tag" onclick="budgetCyclePhase('${i.id}')" title="Basculer avant / sur place">${isPlace ? "📍 Sur place" : "🧳 Avant"} · ${c.label}</button>
+          ${resolved.zone ? `<button type="button" class="bd-zone-pill" onclick="if(typeof openLodgingModal==='function')openLodgingModal(${resolved.night - 1})" title="Zone de l'hébergement">📍 ${escapeHtml(resolved.zone)}</button>` : ""}
           ${isBoth ? `<span class="bd-settled-badge">✓ Chacun sa part (50/50)</span>` : ""}
         </div>
       </div>
@@ -420,7 +493,6 @@ function budgetToggleBooked(id) {
   });
 }
 
-// Cocher Corentin et/ou Amandine indépendamment (les 2 cochés = chacun a payé sa part)
 function budgetTogglePayer(id, person) {
   budgetUpdate(id, (i) => {
     if (person === "corentin") {
@@ -434,7 +506,6 @@ function budgetTogglePayer(id, person) {
   });
 }
 
-// On ne redessine pas la liste pendant la frappe (sinon le clavier mobile se ferme)
 function budgetSetAmount(id, value) {
   budgetUpdate(id, (i) => { i.amount = value === "" ? null : budgetNum(value); }, false);
 }
@@ -452,7 +523,9 @@ function budgetCyclePhase(id) {
 }
 function budgetRemove(id) {
   const item = getBudget().find(i => i.id === id);
-  if (!item || !confirm(`Supprimer « ${item.name} » ?`)) return;
+  if (!item) return;
+  const label = resolveBudgetDisplay(item).title;
+  if (!confirm(`Supprimer « ${label} » ?`)) return;
   const list = getBudget().filter(i => i.id !== id);
   saveBudget(list);
   renderBudgetSummary(list);

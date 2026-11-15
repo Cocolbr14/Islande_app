@@ -65,15 +65,16 @@ async function recalculateMap() {
   activeSteps.forEach(s => {
     const dayCfg = DAYS_CONFIG.find(d => d.key === s.dateKey) || DAYS_CONFIG[0];
     const imgSrc = getImgSrc(s.img);
+    const displayName = (typeof getStepDisplayName === "function") ? getStepDisplayName(s) : s.name;
     const popupContent = `
       <div>
-        <div class="popup-photo-box" onclick="openLightbox('${imgSrc}', '${escAttr(s.name)}')" title="Survole pour agrandir • Clique pour le plein écran">
-          <img src="${imgSrc}" class="popup-photo-img" alt="${escapeHtml(s.name)}" onerror="handleImgError(this)" />
+        <div class="popup-photo-box" onclick="openLightbox('${imgSrc}', '${escAttr(displayName)}')" title="Survole pour agrandir • Clique pour le plein écran">
+          <img src="${imgSrc}" class="popup-photo-img" alt="${escapeHtml(displayName)}" onerror="handleImgError(this)" />
           <div class="popup-photo-hint">Déplier ⤢</div>
         </div>
         <div class="popup-body">
           <span class="popup-tag" style="background:${dayCfg.color}; color:#fff;">${dayCfg.fullLabel}</span>
-          <div class="popup-title">${escapeHtml(s.name)}</div>
+          <div class="popup-title">${escapeHtml(displayName)}</div>
           ${s.time ? `<div class="popup-time">⏰ ${escapeHtml(s.time)}</div>` : ''}
           <div class="popup-desc">${escapeHtml(s.desc)}</div>
           <div class="popup-price">💶 ${escapeHtml(s.price) || 'Gratuit'}</div>

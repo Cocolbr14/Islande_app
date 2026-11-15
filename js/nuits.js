@@ -11,6 +11,8 @@ const BLANK_LODGINGS = [
   { night: 7, date: "Lundi 01 Février", name: "", location: "Zone Aéroport Keflavík", checkin: "Dès 15h00", address: "", phone: "", notes: "4x4 rendu à 19h00. Nuit à pied/navette de l'aéroport pour dépose-bagages à 06h30", booking_url: "" }
 ];
 
+const NIGHT_STEP_IDS = new Set(["j1-5", "j2-6", "j3-5", "j4-4", "j5-3", "j6-5", "j7-5"]);
+
 // Garantit toujours un tableau ordonné de 7 nuitées (1..7), même si la BDD ne contient que quelques nuits
 function normalizeLodgings(rawList) {
   const byNight = new Map();
@@ -44,6 +46,47 @@ function getLodgings() {
   } catch (e) {
     return normalizeLodgings([]);
   }
+}
+
+function getLodgingByNight(nightNum) {
+  const n = Number(nightNum);
+  if (!n || n < 1 || n > BLANK_LODGINGS.length) return null;
+  return getLodgings()[n - 1] || null;
+}
+
+function getLodgingForDateKey(dateKey) {
+  if (!dateKey || typeof DAYS_CONFIG === "undefined") return null;
+  const idx = DAYS_CONFIG.findIndex(d => d.key === dateKey);
+  if (idx < 0) return null;
+  return getLodgings()[idx] || null;
+}
+
+function isNightStep(step) {
+  if (!step) return false;
+  return NIGHT_STEP_IDS.has(step.id) || /^nuit[ée]e\b/i.test((step.name || "").trim());
+}
+
+function getStepDisplayName(step) {
+  if (!step) return "";
+  if (isNightStep(step)) {
+    const lodging = getLodgingForDateKey(step.dateKey);
+    if (lodging && lodging.name && lodging.name.trim()) {
+      return `Nuitée : ${lodging.name.trim()}`;
+    }
+  }
+  return step.name || "";
+}
+
+function getStepDisplayZone(step) {
+  if (!step || !isNightStep(step)) return "";
+  const lodging = getLodgingForDateKey(step.dateKey);
+  return lodging && lodging.location ? lodging.location.trim() : "";
+}
+
+function refreshLinkedLodgingViews() {
+  if (typeof renderPlacesList === "function") renderPlacesList();
+  if (typeof recalculateMap === "function") recalculateMap();
+  if (typeof renderBudget === "function") renderBudget();
 }
 
 // N'accepte que http(s) pour éviter les liens javascript:
@@ -145,10 +188,11 @@ async function saveLodgingData() {
   };
   lodgings[index] = updated;
 
-  // Mise à jour immédiate de l'interface et du cache local
+  // Mise à jour immédiate de l'interface, du programme, de la carte et du budget
   localStorage.setItem("iceland_lodgings_data_v11", JSON.stringify(lodgings));
   closeLodgingModal();
   renderLodgings();
+  refreshLinkedLodgingViews();
   if (window.notifyLocalSync) window.notifyLocalSync('lodgings');
   if (window.showToast) window.showToast(`<b>Nuit ${updated.night}</b> enregistrée ✓`);
 
@@ -180,6 +224,7 @@ async function clearAllLodgings() {
     const clean = normalizeLodgings([]);
     localStorage.setItem("iceland_lodgings_data_v11", JSON.stringify(clean));
     renderLodgings();
+    refreshLinkedLodgingViews();
     if (window.notifyLocalSync) window.notifyLocalSync('lodgings');
 
     if (supabaseClient && navigator.onLine) {
@@ -200,4 +245,6 @@ async function clearAllLodgings() {
     }
   }
 }
+
 renderLodgings();
+if (typeof renderBudget === "function") renderBudget();

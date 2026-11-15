@@ -31,9 +31,11 @@ window.notifyLocalSync = function (domain) {
 if (localSyncChannel) {
   localSyncChannel.onmessage = (e) => {
     const d = e.data && e.data.domain;
-    if (d === 'lodgings' && typeof renderLodgings === 'function') renderLodgings();
+    if (d === 'lodgings') {
+      if (typeof renderLodgings === 'function') renderLodgings();
+      if (typeof refreshLinkedLodgingViews === 'function') refreshLinkedLodgingViews();
+    }
     if (d === 'budget' && typeof renderBudget === 'function') renderBudget();
-    if (d === 'tickets' && typeof renderTickets === 'function') renderTickets();
   };
 }
 
@@ -55,6 +57,7 @@ function applyLodgingsFromCloud(lodgingsData) {
   if (localStorage.getItem("iceland_lodgings_data_v11") !== nextJson) {
     localStorage.setItem("iceland_lodgings_data_v11", nextJson);
     if (typeof renderLodgings === 'function') renderLodgings();
+    if (typeof refreshLinkedLodgingViews === 'function') refreshLinkedLodgingViews();
   }
 }
 

@@ -25,8 +25,11 @@ function renderPlacesList() {
     if (prevLast && daySteps.length) {
       approachKm = calculateDistance(prevLast.lat, prevLast.lng, daySteps[0].lat, daySteps[0].lng);
     }
+    const prevLastTitle = prevLast
+      ? (typeof getStepDisplayName === "function" ? getStepDisplayName(prevLast) : prevLast.name)
+      : "";
     const approachTag = (prevLast && daySteps.length && approachKm > 0)
-      ? `<div class="leg leg-day"><span>⇡ ~${approachKm} km · depuis ${escapeHtml(prevLast.name.replace(/^Nuitée\s*:\s*/, ''))}</span></div>`
+      ? `<div class="leg leg-day"><span>⇡ ~${approachKm} km · depuis ${escapeHtml(prevLastTitle.replace(/^Nuitée\s*:\s*/i, ''))}</span></div>`
       : '';
 
     let totalDayKm = approachKm;
@@ -71,6 +74,8 @@ function renderPlacesList() {
               }
 
               const stepImg = getImgSrc(s.img);
+              const displayName = (typeof getStepDisplayName === "function") ? getStepDisplayName(s) : s.name;
+              const displayZone = (typeof getStepDisplayZone === "function") ? getStepDisplayZone(s) : "";
 
               return `
                 ${distanceTag}
@@ -78,12 +83,13 @@ function renderPlacesList() {
                   <span class="drag-handle" title="Glisser pour réorganiser">⋮⋮</span>
 
                   <!-- Miniature cliquable pour Lightbox / Plein écran -->
-                  <img src="${stepImg}" alt="${escapeHtml(s.name)}" onclick="openLightbox('${stepImg}', '${escAttr(s.name)}')" class="step-thumb" onerror="handleImgError(this)" title="Agrandir et zoomer" />
+                  <img src="${stepImg}" alt="${escapeHtml(displayName)}" onclick="openLightbox('${stepImg}', '${escAttr(displayName)}')" class="step-thumb" onerror="handleImgError(this)" title="Agrandir et zoomer" />
 
                   <div class="step-info">
-                    <div class="step-name">${escapeHtml(s.name)}</div>
+                    <div class="step-name">${escapeHtml(displayName)}</div>
                     <div class="step-meta">
                       ${s.time ? `<span class="step-time">${escapeHtml(s.time)}</span>` : ''}
+                      ${displayZone ? `<span class="step-price">📍 ${escapeHtml(displayZone)}</span>` : ''}
                       <span class="step-price">💶 ${escapeHtml(s.price) || 'Gratuit'}</span>
                     </div>
                     ${s.desc ? `<div class="step-desc">${escapeHtml(s.desc)}</div>` : ''}
