@@ -2,17 +2,48 @@
 // HÉBERGEMENTS PAR NUITÉE
 // =========================================================================
 const BLANK_LODGINGS = [
-  { night: 1, date: "Mardi 26 Janvier", name: "", location: "Zone Selfoss", checkin: "Dès 15h00", address: "", phone: "", notes: "Arrivée après Raufarhólshellir et courses Bónus" },
-  { night: 2, date: "Mercredi 27 Janvier", name: "", location: "Zone Vík í Mýrdal", checkin: "Dès 16h00", address: "", phone: "", notes: "Proche des falaises de Reynisfjara et Dyrhólaey" },
-  { night: 3, date: "Jeudi 28 Janvier", name: "", location: "Zone Skaftafell / Hof", checkin: "Dès 16h00", address: "", phone: "", notes: "Au pied du parc national et de Svartifoss" },
-  { night: 4, date: "Vendredi 29 Janvier", name: "", location: "Zone Jökulsárlón / Glaciers", checkin: "Dès 16h00", address: "", phone: "", notes: "Dormir sur place : permet d'être à 10 min de la grotte samedi matin sans rouler" },
-  { night: 5, date: "Samedi 30 Janvier", name: "", location: "Zone Hella / Repli Ouest", checkin: "Dès 17h00", address: "", phone: "", notes: "Repli Ouest après la grotte de glace" },
-  { night: 6, date: "Dimanche 31 Janvier", name: "", location: "Zone Flúðir / Cercle d'Or", checkin: "Dès 16h00", address: "", phone: "", notes: "Après les bains chauds de Secret Lagoon" },
-  { night: 7, date: "Lundi 01 Février", name: "", location: "Zone Aéroport Keflavík", checkin: "Dès 15h00", address: "", phone: "", notes: "4x4 rendu à 19h00. Nuit à pied/navette de l'aéroport pour dépose-bagages à 06h30" }
+  { night: 1, date: "Mardi 26 Janvier", name: "", location: "Zone Selfoss", checkin: "Dès 15h00", address: "", phone: "", notes: "Arrivée après Raufarhólshellir et courses Bónus", booking_url: "" },
+  { night: 2, date: "Mercredi 27 Janvier", name: "", location: "Zone Vík í Mýrdal", checkin: "Dès 16h00", address: "", phone: "", notes: "Proche des falaises de Reynisfjara et Dyrhólaey", booking_url: "" },
+  { night: 3, date: "Jeudi 28 Janvier", name: "", location: "Zone Skaftafell / Hof", checkin: "Dès 16h00", address: "", phone: "", notes: "Au pied du parc national et de Svartifoss", booking_url: "" },
+  { night: 4, date: "Vendredi 29 Janvier", name: "", location: "Zone Jökulsárlón / Glaciers", checkin: "Dès 16h00", address: "", phone: "", notes: "Dormir sur place : permet d'être à 10 min de la grotte samedi matin sans rouler", booking_url: "" },
+  { night: 5, date: "Samedi 30 Janvier", name: "", location: "Zone Hella / Repli Ouest", checkin: "Dès 17h00", address: "", phone: "", notes: "Repli Ouest après la grotte de glace", booking_url: "" },
+  { night: 6, date: "Dimanche 31 Janvier", name: "", location: "Zone Flúðir / Cercle d'Or", checkin: "Dès 16h00", address: "", phone: "", notes: "Après les bains chauds de Secret Lagoon", booking_url: "" },
+  { night: 7, date: "Lundi 01 Février", name: "", location: "Zone Aéroport Keflavík", checkin: "Dès 15h00", address: "", phone: "", notes: "4x4 rendu à 19h00. Nuit à pied/navette de l'aéroport pour dépose-bagages à 06h30", booking_url: "" }
 ];
 
+// Garantit toujours un tableau ordonné de 7 nuitées (1..7), même si la BDD ne contient que quelques nuits
+function normalizeLodgings(rawList) {
+  const byNight = new Map();
+  if (Array.isArray(rawList)) {
+    rawList.forEach((item, idx) => {
+      if (!item || typeof item !== "object") return;
+      const n = Number(item.night) || (idx + 1);
+      byNight.set(n, item);
+    });
+  }
+  return BLANK_LODGINGS.map((base) => {
+    const found = byNight.get(base.night) || {};
+    return {
+      night: base.night,
+      date: found.date || found.date_label || base.date,
+      name: found.name ?? base.name,
+      location: found.location ?? base.location,
+      checkin: found.checkin ?? base.checkin,
+      address: found.address ?? base.address,
+      phone: found.phone ?? base.phone,
+      notes: found.notes ?? base.notes,
+      booking_url: found.booking_url ?? base.booking_url ?? ""
+    };
+  });
+}
+
 function getLodgings() {
-  return JSON.parse(localStorage.getItem("iceland_lodgings_data_v11") || JSON.stringify(BLANK_LODGINGS));
+  try {
+    const raw = JSON.parse(localStorage.getItem("iceland_lodgings_data_v11") || "[]");
+    return normalizeLodgings(raw);
+  } catch (e) {
+    return normalizeLodgings([]);
+  }
 }
 
 // N'accepte que http(s) pour éviter les liens javascript:
@@ -26,6 +57,7 @@ function bookingHref(raw) {
 function renderLodgings() {
   const lodgings = getLodgings();
   const container = document.getElementById("lodging-cards-container");
+  if (!container) return;
   container.innerHTML = lodgings.map((l, index) => {
     const isFilled = l.name && l.name.trim() !== "";
     const dayColor = DAYS_CONFIG[index] ? DAYS_CONFIG[index].color : '#38bdf8';
@@ -72,12 +104,13 @@ function renderLodgings() {
       </article>
     `;
   }).join('');
-  lucide.createIcons();
+  if (window.lucide) lucide.createIcons();
 }
 
 function openLodgingModal(index) {
   const lodgings = getLodgings();
   const l = lodgings[index];
+  if (!l) return;
   document.getElementById('editLodgingIndex').value = index;
   document.getElementById('modalLodgingTitle').innerText = `${l.date} — ${l.location}`;
   document.getElementById('editLodgingName').value = l.name || '';
@@ -95,10 +128,13 @@ function closeLodgingModal() {
 }
 
 async function saveLodgingData() {
-  const index = parseInt(document.getElementById('editLodgingIndex').value);
+  const index = parseInt(document.getElementById('editLodgingIndex').value, 10);
+  if (isNaN(index) || index < 0 || index >= BLANK_LODGINGS.length) return;
+
   const lodgings = getLodgings();
   const updated = {
     ...lodgings[index],
+    night: index + 1,
     name: document.getElementById('editLodgingName').value.trim(),
     location: document.getElementById('editLodgingLocation').value.trim(),
     checkin: document.getElementById('editLodgingCheckin').value.trim(),
@@ -108,12 +144,17 @@ async function saveLodgingData() {
     booking_url: document.getElementById('editLodgingUrl').value.trim()
   };
   lodgings[index] = updated;
+
+  // Mise à jour immédiate de l'interface et du cache local
   localStorage.setItem("iceland_lodgings_data_v11", JSON.stringify(lodgings));
   closeLodgingModal();
   renderLodgings();
+  if (window.notifyLocalSync) window.notifyLocalSync('lodgings');
+  if (window.showToast) window.showToast(`<b>Nuit ${updated.night}</b> enregistrée ✓`);
 
   if (supabaseClient && navigator.onLine) {
-    await supabaseClient.from('iceland_lodgings').upsert([{
+    if (window.setSyncStatus) setSyncStatus(false, "Sync...");
+    const { error } = await supabaseClient.from('iceland_lodgings').upsert([{
       night: updated.night,
       date_label: updated.date,
       name: updated.name,
@@ -123,18 +164,27 @@ async function saveLodgingData() {
       phone: updated.phone,
       notes: updated.notes,
       booking_url: updated.booking_url,
-      updated_at: new Date()
+      updated_at: new Date().toISOString()
     }]);
+    if (error) {
+      console.error("Erreur synchro Supabase nuitée :", error);
+      if (window.setSyncStatus) setSyncStatus(false, "Erreur sync");
+    } else {
+      if (window.setSyncStatus) setSyncStatus(true, "Synchronisé");
+    }
   }
 }
 
 async function clearAllLodgings() {
   if (confirm("Voulez-vous réinitialiser toutes les fiches d'hébergement à blanc ?")) {
-    localStorage.setItem("iceland_lodgings_data_v11", JSON.stringify(BLANK_LODGINGS));
+    const clean = normalizeLodgings([]);
+    localStorage.setItem("iceland_lodgings_data_v11", JSON.stringify(clean));
     renderLodgings();
+    if (window.notifyLocalSync) window.notifyLocalSync('lodgings');
 
     if (supabaseClient && navigator.onLine) {
-      await supabaseClient.from('iceland_lodgings').upsert(BLANK_LODGINGS.map(l => ({
+      if (window.setSyncStatus) setSyncStatus(false, "Sync...");
+      const { error } = await supabaseClient.from('iceland_lodgings').upsert(clean.map(l => ({
         night: l.night,
         date_label: l.date,
         name: '',
@@ -144,8 +194,9 @@ async function clearAllLodgings() {
         phone: '',
         notes: '',
         booking_url: '',
-        updated_at: new Date()
+        updated_at: new Date().toISOString()
       })));
+      if (!error && window.setSyncStatus) setSyncStatus(true, "Synchronisé");
     }
   }
 }

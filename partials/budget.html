@@ -1,21 +1,21 @@
-  <!-- CHAPITRE VII — LES COMPTES (budget du voyage : avant + sur place) -->
+  <!-- CHAPITRE VII — LE BUDGET (dépenses du voyage : avant + sur place) -->
   <section id="budget-section" class="chapter" data-mood="budget">
     <div class="wrap">
       <div class="chap-head reveal">
         <span class="chap-num" aria-hidden="true">VII</span>
         <p class="chap-kicker">Chapitre VII</p>
-        <h2 class="chap-title">Les comptes</h2>
+        <h2 class="chap-title">Le budget</h2>
       </div>
 
       <div class="bd-grid">
-        <!-- Vue d'ensemble : total, par personne, avancement -->
+        <!-- Vue d'ensemble : total, par personne, avancement, qui a payé quoi -->
         <div class="panel reveal">
           <div class="panel-head">
             <div class="panel-title">
               <span class="ico"><i data-lucide="wallet"></i></span>
               <div>
                 <h3>Budget du voyage</h3>
-                <small>Réparti entre <strong>2 voyageurs</strong></small>
+                <small>Réparti 50 / 50 entre <strong>Corentin &amp; Amandine</strong></small>
               </div>
             </div>
           </div>
@@ -33,10 +33,41 @@
           </div>
 
           <div class="bd-tiles">
-            <div class="bd-tile"><i class="dot paid"></i><small>Payé</small><b id="bdPaid">0 €</b><em id="bdPaidPP">0 € / pers.</em></div>
+            <div class="bd-tile"><i class="dot paid"></i><small>Déjà payé</small><b id="bdPaid">0 €</b><em id="bdPaidPP">0 € / pers.</em></div>
             <div class="bd-tile"><i class="dot booked"></i><small>Réservé, à régler</small><b id="bdBooked">0 €</b><em id="bdBookedPP">0 € / pers.</em></div>
             <div class="bd-tile"><i class="dot todo"></i><small>Reste à réserver</small><b id="bdTodo">0 €</b><em id="bdTodoPP">0 € / pers.</em></div>
           </div>
+
+          <!-- Répartition par payeur & remboursement -->
+          <div class="bd-split">
+            <div class="bd-travelers">
+              <div class="bd-trav-card corentin">
+                <div class="bd-trav-top">
+                  <span class="bd-trav-badge">C</span>
+                  <span>Payé par Corentin</span>
+                </div>
+                <b id="bdPaidCorentin">0,00 €</b>
+                <small id="bdCountCorentin">0 dépense</small>
+              </div>
+              <div class="bd-trav-card amandine">
+                <div class="bd-trav-top">
+                  <span class="bd-trav-badge">A</span>
+                  <span>Payé par Amandine</span>
+                </div>
+                <b id="bdPaidAmandine">0,00 €</b>
+                <small id="bdCountAmandine">0 dépense</small>
+              </div>
+            </div>
+
+            <div id="bdBalanceBanner" class="bd-balance even">
+              <span class="bd-balance-ico">⚖️</span>
+              <div>
+                <strong id="bdBalanceText">Comptes équilibrés · 0,00 €</strong>
+                <small id="bdBalanceSub">Personne ne doit rien à l’autre pour l’instant.</small>
+              </div>
+            </div>
+          </div>
+
           <p id="bdMissing" class="bd-note hidden"></p>
         </div>
 
@@ -71,14 +102,17 @@
             <div class="panel-title">
               <span class="ico"><i data-lucide="list-checks"></i></span>
               <div>
-                <h3>Dépenses & réservations</h3>
-                <small>Touche une pastille pour changer son statut</small>
+                <h3>Dépenses &amp; réservations</h3>
+                <small>Coche <strong>Réservé</strong> et qui a payé (<strong>Corentin</strong> ou <strong>Amandine</strong>)</small>
               </div>
             </div>
             <div class="seg seg-sm" role="group" aria-label="Filtrer les dépenses">
               <button id="bdFilterAll" onclick="budgetSetFilter('all')" class="seg-btn on">Tout</button>
               <button id="bdFilterAvant" onclick="budgetSetFilter('avant')" class="seg-btn">Avant</button>
               <button id="bdFilterPlace" onclick="budgetSetFilter('place')" class="seg-btn">Sur place</button>
+              <button id="bdFilterCorentin" onclick="budgetSetFilter('corentin')" class="seg-btn">Corentin</button>
+              <button id="bdFilterAmandine" onclick="budgetSetFilter('amandine')" class="seg-btn">Amandine</button>
+              <button id="bdFilterUnpaid" onclick="budgetSetFilter('unpaid')" class="seg-btn">À payer</button>
             </div>
           </div>
 
@@ -95,11 +129,16 @@
               <option value="avant">Avant le voyage</option>
               <option value="place">Sur place</option>
             </select>
+            <select id="bdNewPaidBy" aria-label="Payé par">
+              <option value="">Non payé</option>
+              <option value="corentin">Payé par Corentin</option>
+              <option value="amandine">Payé par Amandine</option>
+            </select>
             <button onclick="budgetAdd()" class="btn-aurora sm"><span>+</span> Ajouter</button>
           </div>
 
           <div class="panel-foot">
-            <span>Enregistré sur cet appareil</span>
+            <span>Synchronisé entre Corentin &amp; Amandine</span>
             <button onclick="budgetReset()" class="btn-quiet danger">Remettre le tableau d'origine</button>
           </div>
         </div>

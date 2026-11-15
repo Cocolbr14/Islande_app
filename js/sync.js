@@ -1,5 +1,5 @@
 // =========================================================================
-// CONFIGURATION SUPABASE OFFICIELLE
+// CONFIGURATION SUPABASE OFFICIELLE & SYNCHRO TEMPS RÉEL
 // =========================================================================
 const SUPABASE_URL = "https://cyosixmthqbrmqggcspw.supabase.co";
 const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImN5b3NpeG10aHFicm1xZ2djc3B3Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NTcyNTQ4NDgsImV4cCI6MjA3MjgzMDg0OH0.U61AQhGqgBSvYU8WmxupQ8SnaXN2eiQBiwR6foQI7lI";
@@ -21,14 +21,51 @@ function setSyncStatus(isSynced, text) {
   }
 }
 
-async function syncFromSupabase() {
+// Synchronisation instantanée entre plusieurs onglets du même navigateur
+const localSyncChannel = ('BroadcastChannel' in window) ? new BroadcastChannel('islande_2027_sync') : null;
+window.notifyLocalSync = function (domain) {
+  if (localSyncChannel) {
+    try { localSyncChannel.postMessage({ domain }); } catch (e) {}
+  }
+};
+if (localSyncChannel) {
+  localSyncChannel.onmessage = (e) => {
+    const d = e.data && e.data.domain;
+    if (d === 'lodgings' && typeof renderLodgings === 'function') renderLodgings();
+    if (d === 'budget' && typeof renderBudget === 'function') renderBudget();
+    if (d === 'tickets' && typeof renderTickets === 'function') renderTickets();
+  };
+}
+
+function applyLodgingsFromCloud(lodgingsData) {
+  if (!Array.isArray(lodgingsData) || lodgingsData.length === 0) return;
+  const formattedL = lodgingsData.map(l => ({
+    night: l.night,
+    date: l.date_label,
+    name: l.name || '',
+    location: l.location || '',
+    checkin: l.checkin || '',
+    address: l.address || '',
+    phone: l.phone || '',
+    notes: l.notes || '',
+    booking_url: l.booking_url || ''
+  }));
+  const normalized = (typeof normalizeLodgings === 'function') ? normalizeLodgings(formattedL) : formattedL;
+  const nextJson = JSON.stringify(normalized);
+  if (localStorage.getItem("iceland_lodgings_data_v11") !== nextJson) {
+    localStorage.setItem("iceland_lodgings_data_v11", nextJson);
+    if (typeof renderLodgings === 'function') renderLodgings();
+  }
+}
+
+async function syncFromSupabase(silent = false) {
   if (!supabaseClient || !navigator.onLine) {
-    setSyncStatus(false, "Mode Hors-ligne");
+    if (!silent) setSyncStatus(false, "Mode Hors-ligne");
     return;
   }
 
   try {
-    setSyncStatus(false, "Sync...");
+    if (!silent) setSyncStatus(false, "Sync...");
 
     // Étapes
     const { data: stepsData, error: stepsErr } = await supabaseClient
@@ -50,31 +87,22 @@ async function syncFromSupabase() {
         desc: s.description,
         img: s.img
       }));
-      localStorage.setItem("iceland_custom_steps_v11", JSON.stringify(formatted));
-      renderPlacesList();
-      recalculateMap();
+      const nextSteps = JSON.stringify(formatted);
+      if (localStorage.getItem("iceland_custom_steps_v11") !== nextSteps) {
+        localStorage.setItem("iceland_custom_steps_v11", nextSteps);
+        renderPlacesList();
+        recalculateMap();
+      }
     }
 
-    // Hébergements
+    // Hébergements (toujours fusionnés sur les 7 nuits)
     const { data: lodgingsData, error: lErr } = await supabaseClient
       .from('iceland_lodgings')
       .select('*')
       .order('night', { ascending: true });
 
     if (!lErr && lodgingsData && lodgingsData.length > 0) {
-      const formattedL = lodgingsData.map(l => ({
-        night: l.night,
-        date: l.date_label,
-        name: l.name,
-        location: l.location,
-        checkin: l.checkin,
-        address: l.address,
-        phone: l.phone,
-        notes: l.notes,
-        booking_url: l.booking_url || ''
-      }));
-      localStorage.setItem("iceland_lodgings_data_v11", JSON.stringify(formattedL));
-      renderLodgings();
+      applyLodgingsFromCloud(lodgingsData);
     }
 
     // Menus
@@ -90,8 +118,11 @@ async function syncFromSupabase() {
           dinner: { title: m.dinner_title || '', notes: m.dinner_notes || '' }
         };
       });
-      localStorage.setItem("iceland_meals_data_v1", JSON.stringify(mealsMap));
-      renderPlacesList();
+      const nextMeals = JSON.stringify(mealsMap);
+      if (localStorage.getItem("iceland_meals_data_v1") !== nextMeals) {
+        localStorage.setItem("iceland_meals_data_v1", nextMeals);
+        renderPlacesList();
+      }
     }
 
     await syncLuggageFromSupabase();
@@ -99,7 +130,7 @@ async function syncFromSupabase() {
     setSyncStatus(true, "Synchronisé");
   } catch (e) {
     console.warn("Échec sync cloud :", e);
-    setSyncStatus(false, "Local (Hors-ligne)");
+    if (!silent) setSyncStatus(false, "Local (Hors-ligne)");
   }
 }
 
@@ -146,26 +177,21 @@ function initSupabaseRealtime() {
     })
     .on('postgres_changes', { event: '*', schema: 'public', table: 'iceland_lodgings' }, async () => {
       const { data } = await supabaseClient.from('iceland_lodgings').select('*').order('night', { ascending: true });
-      if (data) {
-        const formattedL = data.map(l => ({
-          night: l.night,
-          date: l.date_label,
-          name: l.name,
-          location: l.location,
-          checkin: l.checkin,
-          address: l.address,
-          phone: l.phone,
-          notes: l.notes,
-          booking_url: l.booking_url || ''
-        }));
-        localStorage.setItem("iceland_lodgings_data_v11", JSON.stringify(formattedL));
-        renderLodgings();
-      }
+      if (data) applyLodgingsFromCloud(data);
     })
     .on('postgres_changes', { event: '*', schema: 'public', table: 'iceland_transport' }, () => syncTransport())
     .subscribe();
 }
 
-
+// Re-synchronisation automatique au retour sur l'appli / onglet et toutes les 15s
 window.addEventListener('online', () => syncFromSupabase());
 window.addEventListener('offline', () => setSyncStatus(false, "Hors-ligne"));
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && navigator.onLine) syncFromSupabase(true);
+});
+window.addEventListener('focus', () => {
+  if (navigator.onLine) syncFromSupabase(true);
+});
+setInterval(() => {
+  if (!document.hidden && navigator.onLine) syncFromSupabase(true);
+}, 15000);
