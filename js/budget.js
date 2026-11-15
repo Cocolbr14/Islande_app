@@ -1,11 +1,13 @@
 // =========================================================================
 // MODULE BUDGET : dépenses du voyage (avant + sur place) + Corentin / Amandine
-// Chaque ligne : { id, name, amount, cat, phase, booked, paidBy, paid }
-//   phase  : 'avant' (à réserver / payer avant le départ) ou 'place' (dépense sur place)
-//   booked : booléen (réservé)
-//   paidBy : 'corentin' | 'amandine' | null
+// Chaque ligne : { id, name, amount, cat, phase, booked, paidCorentin, paidAmandine }
+//   - paidCorentin && paidAmandine => chacun a payé sa part (50/50), soldé à 0 € de dette
+//   - paidCorentin seul          => Corentin a tout avancé, Amandine lui doit la moitié
+//   - paidAmandine seul          => Amandine a tout avancé, Corentin lui doit la moitié
+//   - aucun des deux             => reste à payer (réservé ou à réserver)
 // =========================================================================
 const BUDGET_KEY = "iceland_budget_v1";
+const BUDGET_TS_KEY = "iceland_budget_updated_at";
 const BUDGET_PEOPLE = 2;
 
 const BUDGET_CATS = {
@@ -19,36 +21,51 @@ const BUDGET_CATS = {
 
 // Tableau d'origine
 const BUDGET_DEFAULTS = [
-  { id: "b01", name: "Vol",                 amount: 284.48, cat: "transport",   phase: "avant", booked: true,  paidBy: "corentin", paid: true  },
-  { id: "b02", name: "Grotte Vatnajökull",  amount: 275,    cat: "activite",    phase: "avant", booked: true,  paidBy: null,       paid: false },
-  { id: "b03", name: "Secret Lagoon",       amount: 62,     cat: "activite",    phase: "avant", booked: true,  paidBy: "corentin", paid: true  },
-  { id: "b04", name: "Nuit 1 - Hella",      amount: 81,     cat: "hebergement", phase: "avant", booked: false, paidBy: null,       paid: false },
-  { id: "b05", name: "Nuit 2 - Vik",        amount: 123,    cat: "hebergement", phase: "avant", booked: false, paidBy: null,       paid: false },
-  { id: "b06", name: "Nuit 3 - Skaftafell", amount: 224,    cat: "hebergement", phase: "avant", booked: false, paidBy: null,       paid: false },
-  { id: "b07", name: "Nuit 4 - Jökulsárlón",amount: 145,    cat: "hebergement", phase: "avant", booked: false, paidBy: null,       paid: false },
-  { id: "b08", name: "Nuit 5 - Hella",      amount: 81,     cat: "hebergement", phase: "avant", booked: false, paidBy: null,       paid: false },
-  { id: "b09", name: "Nuit 6 - Flúðir",     amount: 146,    cat: "hebergement", phase: "avant", booked: false, paidBy: null,       paid: false },
-  { id: "b10", name: "Nuit 7 - Aéroport",   amount: 0,      cat: "hebergement", phase: "avant", booked: false, paidBy: null,       paid: false },
-  { id: "b11", name: "Location voiture",    amount: 850,    cat: "voiture",     phase: "avant", booked: false, paidBy: null,       paid: false },
-  { id: "b12", name: "Bus vers Paris",      amount: null,   cat: "transport",   phase: "avant", booked: false, paidBy: null,       paid: false },
-  { id: "b13", name: "Nourriture valise",   amount: null,   cat: "nourriture",  phase: "avant", booked: false, paidBy: null,       paid: false },
-  { id: "b14", name: "Nourriture sur place",amount: null,   cat: "nourriture",  phase: "place", booked: false, paidBy: null,       paid: false },
-  { id: "b15", name: "Essence",             amount: null,   cat: "voiture",     phase: "place", booked: false, paidBy: null,       paid: false }
+  { id: "b01", name: "Vol",                 amount: 284.48, cat: "transport",   phase: "avant", booked: true,  paidCorentin: true,  paidAmandine: false },
+  { id: "b02", name: "Grotte Vatnajökull",  amount: 275,    cat: "activite",    phase: "avant", booked: true,  paidCorentin: false, paidAmandine: false },
+  { id: "b03", name: "Secret Lagoon",       amount: 62,     cat: "activite",    phase: "avant", booked: true,  paidCorentin: true,  paidAmandine: false },
+  { id: "b04", name: "Nuit 1 - Hella",      amount: 81,     cat: "hebergement", phase: "avant", booked: false, paidCorentin: false, paidAmandine: false },
+  { id: "b05", name: "Nuit 2 - Vik",        amount: 123,    cat: "hebergement", phase: "avant", booked: false, paidCorentin: false, paidAmandine: false },
+  { id: "b06", name: "Nuit 3 - Skaftafell", amount: 224,    cat: "hebergement", phase: "avant", booked: false, paidCorentin: false, paidAmandine: false },
+  { id: "b07", name: "Nuit 4 - Jökulsárlón",amount: 145,    cat: "hebergement", phase: "avant", booked: false, paidCorentin: false, paidAmandine: false },
+  { id: "b08", name: "Nuit 5 - Hella",      amount: 81,     cat: "hebergement", phase: "avant", booked: false, paidCorentin: false, paidAmandine: false },
+  { id: "b09", name: "Nuit 6 - Flúðir",     amount: 146,    cat: "hebergement", phase: "avant", booked: false, paidCorentin: false, paidAmandine: false },
+  { id: "b10", name: "Nuit 7 - Aéroport",   amount: 0,      cat: "hebergement", phase: "avant", booked: false, paidCorentin: false, paidAmandine: false },
+  { id: "b11", name: "Location voiture",    amount: 850,    cat: "voiture",     phase: "avant", booked: false, paidCorentin: false, paidAmandine: false },
+  { id: "b12", name: "Bus vers Paris",      amount: null,   cat: "transport",   phase: "avant", booked: false, paidCorentin: false, paidAmandine: false },
+  { id: "b13", name: "Nourriture valise",   amount: null,   cat: "nourriture",  phase: "avant", booked: false, paidCorentin: false, paidAmandine: false },
+  { id: "b14", name: "Nourriture sur place",amount: null,   cat: "nourriture",  phase: "place", booked: false, paidCorentin: false, paidAmandine: false },
+  { id: "b15", name: "Essence",             amount: null,   cat: "voiture",     phase: "place", booked: false, paidCorentin: false, paidAmandine: false }
 ];
 
 let budgetFilter = "all";
+let budgetSaveTimer = null;
+let budgetHasPendingSave = false;
 
 function normalizeBudgetItem(item) {
-  let paidBy = item.paidBy || null;
-  if (paidBy !== "corentin" && paidBy !== "amandine") {
-    // Migration douce depuis l'ancien champ booléen "paid"
-    paidBy = item.paid ? "corentin" : null;
+  let paidCorentin = false;
+  let paidAmandine = false;
+
+  if (typeof item.paidCorentin === "boolean" || typeof item.paidAmandine === "boolean") {
+    paidCorentin = Boolean(item.paidCorentin);
+    paidAmandine = Boolean(item.paidAmandine);
+  } else if (item.paidBy === "both") {
+    paidCorentin = true;
+    paidAmandine = true;
+  } else if (item.paidBy === "corentin") {
+    paidCorentin = true;
+  } else if (item.paidBy === "amandine") {
+    paidAmandine = true;
+  } else if (item.paid) {
+    paidCorentin = true;
   }
+
   return {
     ...item,
-    booked: !!item.booked,
-    paidBy,
-    paid: Boolean(paidBy)
+    booked: Boolean(item.booked),
+    paidCorentin,
+    paidAmandine,
+    paid: paidCorentin || paidAmandine
   };
 }
 
@@ -64,23 +81,101 @@ function getBudget() {
   return normalizeBudgetList(BUDGET_DEFAULTS);
 }
 
-async function saveBudget(list) {
-  const normalized = normalizeBudgetList(list);
-  const json = JSON.stringify(normalized);
-  try { localStorage.setItem(BUDGET_KEY, json); } catch (e) {}
-  if (window.notifyLocalSync) window.notifyLocalSync('budget');
+function getLocalBudgetTimestamp() {
+  return Number(localStorage.getItem(BUDGET_TS_KEY)) || 0;
+}
 
-  if (typeof supabaseClient !== 'undefined' && supabaseClient && navigator.onLine) {
-    try {
-      await supabaseClient.from('iceland_transport').upsert([{
-        id: 'budget_v2',
-        mode: 'budget_v2',
-        notes: json,
-        updated_at: new Date().toISOString()
-      }]);
-    } catch (e) {}
+// Envoi cloud groupé (anti-collision lors des clics rapides ou de la frappe)
+async function flushBudgetToCloud() {
+  if (typeof supabaseClient === "undefined" || !supabaseClient || !navigator.onLine) {
+    budgetHasPendingSave = false;
+    return;
+  }
+  const syncTs = getLocalBudgetTimestamp() || Date.now();
+  const items = getBudget();
+  const envelope = JSON.stringify({ updatedAt: syncTs, items });
+
+  try {
+    if (typeof setSyncStatus === "function") setSyncStatus(false, "Sync...");
+    const { error } = await supabaseClient.from("iceland_transport").upsert([{
+      id: "budget_v2",
+      mode: "budget_v2",
+      notes: envelope,
+      updated_at: new Date(syncTs).toISOString()
+    }]);
+
+    if (error) {
+      console.error("Erreur synchro budget :", error);
+      if (typeof setSyncStatus === "function") setSyncStatus(false, "Erreur sync");
+      return;
+    }
+
+    // Ne libère le verrou que si aucune nouvelle modif locale n'a eu lieu pendant l'envoi
+    if (getLocalBudgetTimestamp() <= syncTs) {
+      budgetHasPendingSave = false;
+    }
+    if (typeof setSyncStatus === "function") setSyncStatus(true, "Synchronisé");
+  } catch (e) {
+    console.warn("Échec envoi budget cloud :", e);
+    if (typeof setSyncStatus === "function") setSyncStatus(false, "Local (Hors-ligne)");
   }
 }
+
+function saveBudget(list) {
+  const normalized = normalizeBudgetList(list);
+  const now = Date.now();
+  try {
+    localStorage.setItem(BUDGET_KEY, JSON.stringify(normalized));
+    localStorage.setItem(BUDGET_TS_KEY, String(now));
+  } catch (e) {}
+
+  if (window.notifyLocalSync) window.notifyLocalSync("budget");
+
+  budgetHasPendingSave = true;
+  clearTimeout(budgetSaveTimer);
+  budgetSaveTimer = setTimeout(flushBudgetToCloud, 350);
+}
+
+// Appelé par syncTransport() lors d'une mise à jour reçue depuis Supabase
+window.applyBudgetFromCloud = function (rawNotes) {
+  if (!rawNotes) return;
+  // Si l'utilisateur vient de modifier localement et que l'envoi est en cours, ne pas écraser
+  if (budgetHasPendingSave) return;
+
+  try {
+    const parsed = JSON.parse(rawNotes);
+    let cloudItems = null;
+    let cloudTs = 0;
+
+    if (Array.isArray(parsed)) {
+      cloudItems = parsed;
+    } else if (parsed && Array.isArray(parsed.items)) {
+      cloudItems = parsed.items;
+      cloudTs = Number(parsed.updatedAt) || 0;
+    }
+    if (!cloudItems) return;
+
+    const localTs = getLocalBudgetTimestamp();
+    if (cloudTs > 0 && localTs > 0 && cloudTs <= localTs) return;
+
+    const normalized = normalizeBudgetList(cloudItems);
+    const nextJson = JSON.stringify(normalized);
+    if (localStorage.getItem(BUDGET_KEY) === nextJson) return;
+
+    localStorage.setItem(BUDGET_KEY, nextJson);
+    if (cloudTs > 0) localStorage.setItem(BUDGET_TS_KEY, String(cloudTs));
+
+    renderBudgetSummary(normalized);
+    // Ne pas recréer la liste si l'utilisateur est en train de taper dans un champ du budget
+    const active = document.activeElement;
+    const isEditingBudget = active && active.closest && active.closest("#bdList");
+    if (!isEditingBudget) {
+      renderBudgetList(normalized);
+    }
+  } catch (e) {
+    console.warn("Erreur lecture budget cloud :", e);
+  }
+};
 
 const budgetEur = (n) => new Intl.NumberFormat("fr-FR", { style: "currency", currency: "EUR" }).format(n || 0);
 const budgetNum = (v) => { const n = parseFloat(String(v).replace(",", ".")); return isFinite(n) && n >= 0 ? n : null; };
@@ -108,11 +203,18 @@ function budgetTotals(list) {
     if (i.amount === null || i.amount === undefined || i.amount === "") t.missing++;
     t.total += a;
 
-    if (i.paidBy === "corentin") {
+    if (i.paidCorentin && i.paidAmandine) {
+      // Chacun a payé sa moitié (50/50) : la ligne est entièrement réglée sans dette
+      t.paid += a;
+      t.paidCorentin += a / 2;
+      t.paidAmandine += a / 2;
+      t.countCorentin++;
+      t.countAmandine++;
+    } else if (i.paidCorentin) {
       t.paid += a;
       t.paidCorentin += a;
       t.countCorentin++;
-    } else if (i.paidBy === "amandine") {
+    } else if (i.paidAmandine) {
       t.paid += a;
       t.paidAmandine += a;
       t.countAmandine++;
@@ -211,21 +313,22 @@ function budgetRowHtml(raw) {
   const i = normalizeBudgetItem(raw);
   const c = BUDGET_CATS[i.cat] || BUDGET_CATS.autre;
   const isPlace = i.phase === "place";
-  const isCorentin = i.paidBy === "corentin";
-  const isAmandine = i.paidBy === "amandine";
+  const isBoth = i.paidCorentin && i.paidAmandine;
 
-  const st = isCorentin ? "st-corentin" : (isAmandine ? "st-amandine" : (i.booked ? "st-booked" : "st-todo"));
+  const st = isBoth
+    ? "st-both"
+    : (i.paidCorentin ? "st-corentin" : (i.paidAmandine ? "st-amandine" : (i.booked ? "st-booked" : "st-todo")));
   const amount = (i.amount === null || i.amount === undefined) ? "" : i.amount;
 
   const pills = `
     <button type="button" class="bd-pill ${i.booked ? "on booked" : ""}" aria-pressed="${i.booked}" onclick="budgetToggleBooked('${i.id}')">
       <span class="bd-chk">${i.booked ? "✓" : ""}</span> Réservé
     </button>
-    <button type="button" class="bd-pill ${isCorentin ? "on corentin" : ""}" aria-pressed="${isCorentin}" onclick="budgetTogglePaidBy('${i.id}','corentin')">
-      <span class="bd-chk">${isCorentin ? "✓" : ""}</span> Corentin
+    <button type="button" class="bd-pill ${i.paidCorentin ? "on corentin" : ""}" aria-pressed="${i.paidCorentin}" onclick="budgetTogglePayer('${i.id}','corentin')">
+      <span class="bd-chk">${i.paidCorentin ? "✓" : ""}</span> Corentin
     </button>
-    <button type="button" class="bd-pill ${isAmandine ? "on amandine" : ""}" aria-pressed="${isAmandine}" onclick="budgetTogglePaidBy('${i.id}','amandine')">
-      <span class="bd-chk">${isAmandine ? "✓" : ""}</span> Amandine
+    <button type="button" class="bd-pill ${i.paidAmandine ? "on amandine" : ""}" aria-pressed="${i.paidAmandine}" onclick="budgetTogglePayer('${i.id}','amandine')">
+      <span class="bd-chk">${i.paidAmandine ? "✓" : ""}</span> Amandine
     </button>
   `;
 
@@ -234,7 +337,10 @@ function budgetRowHtml(raw) {
       <button type="button" class="bd-ico" style="--c:${c.color}" onclick="budgetCycleCat('${i.id}')" title="Changer la catégorie" aria-label="Catégorie : ${c.label}">${c.emoji}</button>
       <div class="bd-main">
         <input class="bd-name" type="text" value="${escapeHtml(i.name)}" onchange="budgetSetName('${i.id}', this.value)" aria-label="Nom de la dépense" />
-        <button type="button" class="bd-tag" onclick="budgetCyclePhase('${i.id}')" title="Basculer avant / sur place">${isPlace ? "📍 Sur place" : "🧳 Avant"} · ${c.label}</button>
+        <div class="bd-subline">
+          <button type="button" class="bd-tag" onclick="budgetCyclePhase('${i.id}')" title="Basculer avant / sur place">${isPlace ? "📍 Sur place" : "🧳 Avant"} · ${c.label}</button>
+          ${isBoth ? `<span class="bd-settled-badge">✓ Chacun sa part (50/50)</span>` : ""}
+        </div>
       </div>
       <label class="bd-price">
         <input type="number" step="0.01" min="0" inputmode="decimal" value="${amount}" placeholder="—" oninput="budgetSetAmount('${i.id}', this.value)" aria-label="Montant en euros" />
@@ -251,9 +357,9 @@ function matchesBudgetFilter(item) {
   const phase = item.phase === "place" ? "place" : "avant";
   if (budgetFilter === "avant") return phase === "avant";
   if (budgetFilter === "place") return phase === "place";
-  if (budgetFilter === "corentin") return item.paidBy === "corentin";
-  if (budgetFilter === "amandine") return item.paidBy === "amandine";
-  if (budgetFilter === "unpaid") return !item.paidBy;
+  if (budgetFilter === "corentin") return item.paidCorentin;
+  if (budgetFilter === "amandine") return item.paidAmandine;
+  if (budgetFilter === "unpaid") return !item.paidCorentin && !item.paidAmandine;
   return true;
 }
 
@@ -302,7 +408,7 @@ function budgetUpdate(id, fn, rerenderList = true) {
   const item = list.find(i => i.id === id);
   if (!item) return;
   fn(item);
-  item.paid = Boolean(item.paidBy);
+  item.paid = Boolean(item.paidCorentin || item.paidAmandine);
   saveBudget(list);
   renderBudgetSummary(list);
   if (rerenderList) renderBudgetList(list);
@@ -314,13 +420,16 @@ function budgetToggleBooked(id) {
   });
 }
 
-function budgetTogglePaidBy(id, person) {
+// Cocher Corentin et/ou Amandine indépendamment (les 2 cochés = chacun a payé sa part)
+function budgetTogglePayer(id, person) {
   budgetUpdate(id, (i) => {
-    if (i.paidBy === person) {
-      i.paidBy = null;
-    } else {
-      i.paidBy = person;
-      if (i.phase !== "place") i.booked = true;
+    if (person === "corentin") {
+      i.paidCorentin = !i.paidCorentin;
+    } else if (person === "amandine") {
+      i.paidAmandine = !i.paidAmandine;
+    }
+    if ((i.paidCorentin || i.paidAmandine) && i.phase !== "place") {
+      i.booked = true;
     }
   });
 }
@@ -354,7 +463,8 @@ function budgetAdd() {
   const name = nameEl.value.trim();
   if (!name) { nameEl.focus(); return; }
   const paidByVal = document.getElementById("bdNewPaidBy")?.value || "";
-  const paidBy = (paidByVal === "corentin" || paidByVal === "amandine") ? paidByVal : null;
+  const paidCorentin = paidByVal === "corentin" || paidByVal === "both";
+  const paidAmandine = paidByVal === "amandine" || paidByVal === "both";
   const phase = document.getElementById("bdNewPhase").value;
   const list = getBudget();
   list.push({
@@ -363,9 +473,10 @@ function budgetAdd() {
     amount: budgetNum(document.getElementById("bdNewAmount").value),
     cat: document.getElementById("bdNewCat").value,
     phase,
-    booked: Boolean(paidBy && phase !== "place"),
-    paidBy,
-    paid: Boolean(paidBy)
+    booked: Boolean((paidCorentin || paidAmandine) && phase !== "place"),
+    paidCorentin,
+    paidAmandine,
+    paid: paidCorentin || paidAmandine
   });
   saveBudget(list);
   nameEl.value = "";

@@ -272,16 +272,9 @@ async function syncTransport() {
         }
       } catch (e) {}
     } else if (r.id === 'budget_v2' && r.notes) {
-      try {
-        const parsed = JSON.parse(r.notes);
-        if (Array.isArray(parsed) && typeof normalizeBudgetList === 'function') {
-          const norm = JSON.stringify(normalizeBudgetList(parsed));
-          if (localStorage.getItem("iceland_budget_v1") !== norm) {
-            localStorage.setItem("iceland_budget_v1", norm);
-            if (typeof renderBudget === 'function') renderBudget();
-          }
-        }
-      } catch (e) {}
+      if (typeof window.applyBudgetFromCloud === 'function') {
+        window.applyBudgetFromCloud(r.notes);
+      }
     }
   });
   localStorage.setItem(TRANSPORT_KEY, JSON.stringify(t));
