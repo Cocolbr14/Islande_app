@@ -1,5 +1,5 @@
 /* =========================================================================
-   ÉCRAN DE VERROUILLAGE (Supabase Auth + Code PIN + Biométrie WebAuthn)
+   ÉCRAN DE VERROUILLAGE (Code PIN unique + Proton Pass + Biométrie WebAuthn)
    ========================================================================= */
 #lockScreen {
   position: fixed; inset: 0; z-index: 300;
@@ -14,7 +14,7 @@
   background: linear-gradient(165deg, rgba(19, 31, 64, .95), rgba(8, 13, 30, .96));
   border: 1px solid var(--line-strong);
   box-shadow: 0 30px 70px -24px rgba(0,0,0,.9), inset 0 1px 0 rgba(255,255,255,.08);
-  display: grid; gap: 16px; min-width: 0;
+  display: grid; gap: 14px; min-width: 0;
 }
 .lock-head { text-align: center; display: grid; gap: 6px; justify-items: center; }
 .lock-badge {
@@ -24,14 +24,9 @@
 }
 .lock-badge svg { width: 22px; height: 22px; }
 .lock-head h1 { font: 300 30px/1.05 var(--font-display); letter-spacing: -.02em; color: var(--ice); }
-.lock-head p { font-size: 12.5px; color: var(--mist); line-height: 1.45; max-width: 30ch; }
-.lock-user-chip {
-  display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 99px;
-  font-size: 11px; font-weight: 700; color: var(--glacier);
-  background: rgba(124,196,255,.12); border: 1px solid rgba(124,196,255,.28);
-  max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
-.lock-panel { display: grid; gap: 13px; }
+.lock-head p { font-size: 13px; color: var(--mist); line-height: 1.45; max-width: 30ch; }
+
+.lock-panel { display: grid; gap: 12px; min-width: 0; }
 .lock-msg {
   padding: 10px 12px; border-radius: 14px; font-size: 12px; line-height: 1.45;
   background: rgba(255,107,125,.12); border: 1px solid rgba(255,107,125,.38); color: #ffd2d8;
@@ -39,30 +34,60 @@
 .lock-msg.ok { background: rgba(93,255,176,.12); border-color: rgba(93,255,176,.35); color: #d3ffea; }
 .lock-msg.info { background: rgba(124,196,255,.1); border-color: rgba(124,196,255,.32); color: #d8eeff; }
 .lock-note {
-  font-size: 11px; line-height: 1.45; color: var(--mist-2); text-align: center;
+  font-size: 11.5px; line-height: 1.45; color: var(--mist-2); text-align: center;
   padding: 10px 12px; border-radius: 14px; background: rgba(255,255,255,.04); border: 1px dashed var(--line);
 }
+.lock-note strong { color: var(--glacier); }
 
-/* Points PIN */
-.pin-dots { display: flex; justify-content: center; gap: 12px; padding: 6px 0 4px; }
-.pin-dot {
-  width: 15px; height: 15px; border-radius: 50%;
-  border: 2px solid rgba(190,225,255,.45); background: transparent;
-  transition: background .15s, border-color .15s, transform .15s;
+/* Identifiant pré-rempli discret pour détection Proton Pass */
+.lock-id-row {
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+  padding: 5px 12px; border-radius: 99px; margin: 0 auto;
+  background: rgba(124,196,255,.09); border: 1px solid rgba(124,196,255,.22);
+  max-width: 100%;
 }
-.pin-dot.filled { background: var(--aurora); border-color: var(--aurora); transform: scale(1.1); }
-.pin-dots.shake { animation: pinShake .36s ease-in-out; }
+.lock-id-label {
+  font: 700 10.5px var(--font-body); letter-spacing: .08em; text-transform: uppercase;
+  color: var(--mist-2); flex: none;
+}
+.lock-id-input {
+  width: 11ch; min-width: 0; border: 0; background: transparent; padding: 1px 2px;
+  font: 700 12px var(--font-body); color: var(--glacier); text-align: left; outline: none;
+}
+
+/* Champ code PIN compatible Proton Pass */
+.pin-field-wrap {
+  position: relative; display: flex; align-items: center; width: 100%; min-width: 0;
+}
+.pin-input {
+  width: 100%; min-width: 0; padding: 14px 48px 14px 16px; border-radius: 16px;
+  text-align: center; font: 800 22px/1.2 ui-monospace, Consolas, monospace;
+  letter-spacing: .28em; color: var(--ice);
+  background: rgba(3,6,18,.78); border: 1px solid var(--line-strong); outline: none;
+  transition: border-color .2s, box-shadow .2s;
+}
+.pin-input::placeholder { color: rgba(196,219,242,.35); letter-spacing: .3em; }
+.pin-input:focus { border-color: var(--aurora); box-shadow: 0 0 0 3px rgba(124,196,255,.18); }
+.pin-eye-btn {
+  position: absolute; right: 8px; top: 50%; transform: translateY(-50%);
+  width: 36px; height: 36px; border-radius: 12px; display: grid; place-items: center;
+  cursor: pointer; color: var(--mist); background: rgba(255,255,255,.06);
+}
+.pin-eye-btn:hover { color: var(--aurora); background: rgba(124,196,255,.14); }
+.pin-eye-btn svg { width: 18px; height: 18px; }
+
+.pin-field-wrap.shake { animation: pinShake .36s ease-in-out; }
 @keyframes pinShake {
   0%, 100% { transform: translateX(0); }
   20%, 60% { transform: translateX(-8px); }
   40%, 80% { transform: translateX(8px); }
 }
 
-/* Pavé numérique */
-.pin-pad { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; max-width: 276px; width: 100%; margin: 0 auto; }
+/* Pavé numérique optionnel */
+.pin-pad { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; max-width: 276px; width: 100%; margin: 2px auto 0; }
 .pin-key {
-  height: 54px; border-radius: 18px; display: grid; place-items: center; cursor: pointer;
-  font: 700 21px var(--font-body); color: var(--ice);
+  height: 50px; border-radius: 16px; display: grid; place-items: center; cursor: pointer;
+  font: 700 20px var(--font-body); color: var(--ice);
   background: rgba(255,255,255,.06); border: 1px solid var(--line);
 }
 .pin-key:hover { background: rgba(124,196,255,.14); border-color: rgba(124,196,255,.4); }
@@ -70,14 +95,6 @@
 .pin-key.muted { font-size: 13px; color: var(--mist); background: rgba(255,255,255,.03); }
 .pin-key.bio { color: var(--mint); border-color: rgba(93,255,176,.35); background: rgba(93,255,176,.08); }
 .pin-key.bio svg { width: 22px; height: 22px; }
-
-.lock-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 12px; }
-.lock-link { font: 600 12px var(--font-body); color: var(--mist); cursor: pointer; padding: 4px 6px; border-radius: 8px; }
-.lock-link:hover { color: var(--aurora); }
-.lock-link.danger:hover { color: var(--danger); }
-
-.lock-len-row { display: flex; gap: 8px; justify-content: center; }
-.lock-len-row .seg-btn { padding: 6px 12px; }
 
 /* Panneau réglages sécurité (depuis l'app) */
 .sec-row {
@@ -90,4 +107,12 @@
 .sec-row select {
   padding: 7px 10px; border-radius: 10px; font-size: 12.5px; width: auto;
   background: rgba(3,6,18,.7); border: 1px solid var(--line); color: var(--ice);
+}
+.sec-row input[type="checkbox"] {
+  width: 20px; height: 20px; flex: none; accent-color: var(--aurora); cursor: pointer;
+}
+@media (max-width: 350px) {
+  .lock-card { padding: 20px 14px 16px; }
+  .pin-key { height: 46px; font-size: 18px; }
+  .pin-input { font-size: 20px; letter-spacing: .2em; }
 }

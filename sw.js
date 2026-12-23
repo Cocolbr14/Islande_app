@@ -1,13 +1,13 @@
-// Service Worker Islande 2027 — v12
+// Service Worker Islande 2027 — v13
 // - Précache résilient de l'app shell (HTML, CSS, JS, partials, icônes).
 // - NE CACHE JAMAIS les appels Supabase Auth/REST/Storage, Open-Meteo, OSRM
 //   ni les fichiers du coffre-fort (stockés chiffrés dans IndexedDB uniquement).
 // - Mise à jour propre déclenchée par l'utilisateur via message SKIP_WAITING.
 
-const CACHE_SHELL = "islande-shell-v12";
-const CACHE_VENDOR = "islande-vendor-v12";
-const CACHE_MEDIA = "islande-media-v12";
-const CACHE_TILES = "islande-tiles-v12";
+const CACHE_SHELL = "islande-shell-v13";
+const CACHE_VENDOR = "islande-vendor-v13";
+const CACHE_MEDIA = "islande-media-v13";
+const CACHE_TILES = "islande-tiles-v13";
 const ALL_CACHES = [CACHE_SHELL, CACHE_VENDOR, CACHE_MEDIA, CACHE_TILES];
 
 const MAX_TILES = 220;

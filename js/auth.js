@@ -1,27 +1,29 @@
 // =========================================================================
-// AUTH & VERROU RAPIDE
-// Couche A : Supabase Auth + vérification trip_members (sécurité serveur)
-// Couche B : Code PIN local PBKDF2-SHA256 + Biométrie WebAuthn (confort local)
+// AUTH & VERROU SIMPLE : CODE PIN UNIQUE PARTAGÉ (ZÉRO E-MAIL / ZÉRO COMPTE)
+// - Compatible Proton Pass (vrai <form> avec input name="password" autocomplete="current-password")
+// - Côté serveur : session anonyme Supabase + RPC SECURITY DEFINER unlock_trip_with_pin(p_pin)
+//   qui vérifie le hash bcrypt et ajoute auth.uid() dans public.trip_members (RLS strict intact).
+// - Côté hors-ligne : hash local PBKDF2-SHA256 (aucun PIN en clair dans le code ni localStorage).
+// - Biométrie WebAuthn optionnelle après le premier déverrouillage.
 // =========================================================================
 (function () {
   'use strict';
 
-  var PIN_KEY = 'islande_pin_meta_v1';
-  var FAIL_KEY = 'islande_pin_fails_v1';
-  var BIO_KEY = 'islande_bio_meta_v1';
+  var PIN_KEY = 'islande_pin_meta_v2';
+  var FAIL_KEY = 'islande_pin_fails_v2';
+  var BIO_KEY = 'islande_bio_meta_v2';
   var PREFS_KEY = 'islande_lock_prefs_v1';
+  var MEMBER_OK_KEY = 'islande_member_ok';
   var PIN_ITERATIONS = 210000;
-  var MAX_PIN_FAILS = 8;
+  var MAX_LOCAL_FAILS = 8;
 
   var currentUser = null;
   var isAuthorizedMember = false;
-  var activePinLength = 4;
-  var setupStage = 'first'; // 'first' | 'confirm'
-  var setupFirstPin = '';
-  var pinBuffer = '';
   var cooldownTimer = null;
   var idleTimer = null;
   var bioSupported = false;
+  var appHydratedOnce = false;
+  var isSubmitting = false;
 
   var root = document.documentElement;
   var $ = function (id) { return document.getElementById(id); };
@@ -38,8 +40,7 @@
 
   function getPinMeta() {
     var m = window.safeJsonGet(PIN_KEY, null);
-    if (m && m.salt && m.hash && m.digits) return m;
-    return null;
+    return (m && m.salt && m.hash) ? m : null;
   }
 
   function getFailState() {
@@ -49,7 +50,6 @@
       lockedUntil: Number(f && f.lockedUntil) || 0
     };
   }
-
   function setFailState(s) { window.safeJsonSet(FAIL_KEY, s); }
 
   function getBioMeta() {
@@ -68,6 +68,26 @@
     return window.bytesToBase64(new Uint8Array(bits));
   }
 
+  async function saveLocalPinHash(pin) {
+    var salt = new Uint8Array(16);
+    crypto.getRandomValues(salt);
+    var hash = await hashPin(pin, salt, PIN_ITERATIONS);
+    window.safeJsonSet(PIN_KEY, {
+      salt: window.bytesToBase64(salt),
+      hash: hash,
+      iterations: PIN_ITERATIONS,
+      savedAt: new Date().toISOString()
+    });
+  }
+
+  async function matchesLocalPin(pin) {
+    var meta = getPinMeta();
+    if (!meta) return false;
+    var salt = window.base64ToBytes(meta.salt);
+    var computed = await hashPin(pin, salt, meta.iterations || PIN_ITERATIONS);
+    return computed === meta.hash;
+  }
+
   function setLockMsg(text, kind) {
     var el = $('lockMessage');
     if (!el) return;
@@ -79,6 +99,14 @@
     el.textContent = text;
     el.className = 'lock-msg' + (kind ? ' ' + kind : '');
     el.classList.remove('hidden');
+  }
+
+  function shakePinField() {
+    var wrap = document.querySelector('.pin-field-wrap');
+    if (!wrap) return;
+    wrap.classList.remove('shake');
+    void wrap.offsetWidth;
+    wrap.classList.add('shake');
   }
 
   function setScreenState(state, subtitle) {
@@ -93,49 +121,24 @@
       else appMain.setAttribute('inert', '');
     }
 
-    ['authLoginForm', 'authUnauthorizedPanel', 'pinSetupPanel', 'pinUnlockPanel'].forEach(function (id) {
-      var p = $(id);
-      if (p) p.classList.add('hidden');
-    });
-
     var subEl = $('lockSubtitle');
     if (subEl && subtitle !== undefined) subEl.textContent = subtitle;
 
-    var userEl = $('lockUserEmail');
-    if (userEl) {
-      if (currentUser && currentUser.email && !isUnlocked && state !== 'login') {
-        userEl.textContent = currentUser.email;
-        userEl.classList.remove('hidden');
-      } else {
-        userEl.classList.add('hidden');
-      }
+    if (!isUnlocked) {
+      var canBio = Boolean(getBioMeta() && bioSupported && getPinMeta());
+      $('pinBioBtn')?.classList.toggle('hidden', !canBio);
+      buildKeypad(canBio);
     }
-
-    if (state === 'login') $('authLoginForm')?.classList.remove('hidden');
-    if (state === 'unauthorized') $('authUnauthorizedPanel')?.classList.remove('hidden');
-    if (state === 'pin-setup') $('pinSetupPanel')?.classList.remove('hidden');
-    if (state === 'locked') $('pinUnlockPanel')?.classList.remove('hidden');
 
     if (typeof window.syncSnowState === 'function') window.syncSnowState();
     if (window.refreshIcons) window.refreshIcons(lockScreen);
   }
 
-  function renderDots(containerId, len, filled) {
-    var el = $(containerId);
-    if (!el) return;
-    el.textContent = '';
-    for (var i = 0; i < len; i++) {
-      var d = document.createElement('span');
-      d.className = 'pin-dot' + (i < filled ? ' filled' : '');
-      el.appendChild(d);
-    }
-  }
-
-  function buildPad(containerId, onDigit, onBack, onBio, showBio) {
-    var pad = $(containerId);
+  function buildKeypad(showBio) {
+    var pad = $('pinKeypad');
     if (!pad) return;
     pad.textContent = '';
-    var keys = ['1','2','3','4','5','6','7','8','9', showBio ? 'bio' : 'empty', '0', 'back'];
+    var keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', showBio ? 'bio' : 'empty', '0', 'back'];
     keys.forEach(function (k) {
       if (k === 'empty') {
         pad.appendChild(document.createElement('span'));
@@ -147,31 +150,28 @@
         btn.className = 'pin-key bio';
         btn.setAttribute('aria-label', 'Déverrouiller par biométrie');
         btn.innerHTML = '<i data-lucide="fingerprint"></i>';
-        btn.addEventListener('click', onBio);
+        btn.addEventListener('click', unlockWithBiometrics);
       } else if (k === 'back') {
         btn.className = 'pin-key muted';
-        btn.setAttribute('aria-label', 'Effacer');
+        btn.setAttribute('aria-label', 'Effacer un chiffre');
         btn.textContent = '⌫';
-        btn.addEventListener('click', onBack);
+        btn.addEventListener('click', function () {
+          var inp = $('pinCodeInput');
+          if (inp && inp.value.length > 0) inp.value = inp.value.slice(0, -1);
+        });
       } else {
         btn.className = 'pin-key';
         btn.textContent = k;
-        btn.addEventListener('click', function () { onDigit(k); });
+        btn.addEventListener('click', function () {
+          var inp = $('pinCodeInput');
+          if (inp && inp.value.length < 12) inp.value += k;
+        });
       }
       pad.appendChild(btn);
     });
     if (window.refreshIcons) window.refreshIcons(pad);
   }
 
-  function shakeDots(id) {
-    var el = $(id);
-    if (!el) return;
-    el.classList.remove('shake');
-    void el.offsetWidth;
-    el.classList.add('shake');
-  }
-
-  // ---------- Anti-brute-force ----------
   function checkCooldown() {
     var st = getFailState();
     var left = Math.ceil((st.lockedUntil - Date.now()) / 1000);
@@ -184,7 +184,35 @@
     return false;
   }
 
-  // ---------- WebAuthn Biométrie plateforme ----------
+  function recordLocalFailure(customMsg, serverLockSec) {
+    var fails = getFailState();
+    fails.count += 1;
+    shakePinField();
+    if (serverLockSec && serverLockSec > 0) {
+      fails.lockedUntil = Date.now() + serverLockSec * 1000;
+      setFailState(fails);
+      checkCooldown();
+      return;
+    }
+    if (fails.count >= MAX_LOCAL_FAILS) {
+      fails.count = 0;
+      fails.lockedUntil = Date.now() + 60 * 1000;
+      setFailState(fails);
+      checkCooldown();
+      return;
+    }
+    if (fails.count >= 3) {
+      var waitSec = Math.min(120, 15 * Math.pow(2, fails.count - 3));
+      fails.lockedUntil = Date.now() + waitSec * 1000;
+      setFailState(fails);
+      checkCooldown();
+    } else {
+      setFailState(fails);
+      setLockMsg(customMsg || ('Code PIN incorrect (' + fails.count + '/' + MAX_LOCAL_FAILS + ').'), '');
+    }
+  }
+
+  // ---------- WebAuthn Biométrie plateforme (optionnelle) ----------
   async function detectBiometrics() {
     try {
       if (typeof window.PublicKeyCredential !== 'function') return false;
@@ -196,19 +224,20 @@
   }
 
   async function enrollBiometrics() {
-    if (!bioSupported || !currentUser) return false;
+    if (!bioSupported) return false;
     try {
       var challenge = new Uint8Array(32);
       crypto.getRandomValues(challenge);
-      var userIdBytes = new TextEncoder().encode(String(currentUser.id || currentUser.email || 'traveler')).slice(0, 64);
+      var uidStr = (currentUser && currentUser.id) ? String(currentUser.id) : 'islande2027-device';
+      var userIdBytes = new TextEncoder().encode(uidStr).slice(0, 64);
       var cred = await navigator.credentials.create({
         publicKey: {
           challenge: challenge,
           rp: { name: 'Islande 2027', id: location.hostname },
           user: {
             id: userIdBytes,
-            name: currentUser.email || 'voyageur',
-            displayName: currentUser.email || 'Voyageur'
+            name: 'Islande2027',
+            displayName: 'Islande 2027'
           },
           pubKeyCredParams: [
             { alg: -7, type: 'public-key' },
@@ -241,7 +270,7 @@
 
   async function unlockWithBiometrics() {
     var bio = getBioMeta();
-    if (!bio || !bioSupported) return false;
+    if (!bio || !bioSupported || !getPinMeta()) return false;
     if (checkCooldown()) return false;
     try {
       var challenge = new Uint8Array(32);
@@ -263,183 +292,208 @@
         return true;
       }
     } catch (err) {
-      setLockMsg('Biométrie annulée ou indisponible. Utilisez votre code PIN.', 'info');
+      setLockMsg('Biométrie annulée ou indisponible. Saisissez votre code PIN.', 'info');
     }
     return false;
   }
 
-  // ---------- Saisie PIN setup / unlock ----------
-  function startPinSetup(fromSettings) {
-    setupStage = 'first';
-    setupFirstPin = '';
-    pinBuffer = '';
+  // ---------- Vérification serveur : session anonyme Supabase + RPC PIN ----------
+  async function ensureAnonSession(client) {
+    var sesRes = await client.auth.getSession();
+    var session = sesRes && sesRes.data ? sesRes.data.session : null;
+    if (session && session.user) return { user: session.user, error: null };
+
+    var anonRes = await client.auth.signInAnonymously();
+    if (anonRes.error || !anonRes.data || !anonRes.data.user) {
+      return { user: null, error: anonRes.error || new Error('anonymous_signin_failed') };
+    }
+    return { user: anonRes.data.user, error: null };
+  }
+
+  async function unlockOnlineWithPin(pin) {
+    var client = window.ensureSupabaseClient ? window.ensureSupabaseClient() : window.supabaseClient;
+    if (!client) return { ok: false, error: 'no_client' };
+
+    var ses = await ensureAnonSession(client);
+    if (!ses.user) {
+      var msg = (ses.error && ses.error.message) ? ses.error.message : '';
+      if (/anonymous/i.test(msg) && /disabled/i.test(msg)) {
+        return { ok: false, error: 'anon_disabled' };
+      }
+      return { ok: false, error: 'session_failed', detail: msg };
+    }
+
+    var rpcRes = await client.rpc('unlock_trip_with_pin', { p_pin: pin });
+    if (rpcRes.error) {
+      var rpcMsg = rpcRes.error.message || '';
+      if (/unlock_trip_with_pin|does not exist|schema cache/i.test(rpcMsg)) {
+        return { ok: false, error: 'rpc_missing', detail: rpcMsg };
+      }
+      return { ok: false, error: 'rpc_error', detail: rpcMsg };
+    }
+
+    var data = rpcRes.data || {};
+    if (data.ok === true) {
+      currentUser = ses.user;
+      isAuthorizedMember = true;
+      try { localStorage.setItem(MEMBER_OK_KEY, ses.user.id); } catch (e) {}
+      await saveLocalPinHash(pin);
+      return { ok: true };
+    }
+    return {
+      ok: false,
+      error: data.error || 'invalid_pin',
+      lockedSeconds: Number(data.locked_seconds) || 0,
+      fails: Number(data.fails) || 0
+    };
+  }
+
+  async function verifyMembershipOnline(user) {
+    var client = window.ensureSupabaseClient ? window.ensureSupabaseClient() : window.supabaseClient;
+    if (!client || !user) return false;
+    if (!navigator.onLine) return localStorage.getItem(MEMBER_OK_KEY) === user.id;
+    try {
+      var res = await client.from('trip_members').select('user_id').eq('user_id', user.id).maybeSingle();
+      if (res.error) return localStorage.getItem(MEMBER_OK_KEY) === user.id;
+      if (res.data && res.data.user_id) {
+        try { localStorage.setItem(MEMBER_OK_KEY, user.id); } catch (e) {}
+        return true;
+      }
+      localStorage.removeItem(MEMBER_OK_KEY);
+      return false;
+    } catch (e) {
+      return localStorage.getItem(MEMBER_OK_KEY) === user.id;
+    }
+  }
+
+  async function handlePinSubmit(e) {
+    e.preventDefault();
+    if (isSubmitting || checkCooldown()) return;
+    var inp = $('pinCodeInput');
+    var pin = (inp && inp.value ? inp.value : '').trim();
+    if (pin.length < 4) {
+      setLockMsg('Entrez votre code PIN (au moins 4 chiffres).', '');
+      shakePinField();
+      return;
+    }
+
+    isSubmitting = true;
+    var btn = $('pinSubmitBtn');
+    if (btn) { btn.disabled = true; btn.textContent = 'Vérification…'; }
     setLockMsg('');
-    var skipBtn = $('pinSetupSkipBtn');
-    if (skipBtn) skipBtn.textContent = fromSettings ? 'Annuler' : 'Configurer plus tard';
-    document.querySelectorAll('[data-pin-len]').forEach(function (b) {
-      b.classList.toggle('on', Number(b.dataset.pinLen) === activePinLength);
-    });
-    renderDots('pinSetupDots', activePinLength, 0);
-    buildPad(
-      'pinSetupPad',
-      handleSetupDigit,
-      function () {
-        if (pinBuffer.length > 0) {
-          pinBuffer = pinBuffer.slice(0, -1);
-          renderDots('pinSetupDots', activePinLength, pinBuffer.length);
+
+    try {
+      var hasLocal = Boolean(getPinMeta());
+      var localMatch = hasLocal ? await matchesLocalPin(pin) : false;
+
+      // Cas 1 : déjà enregistré localement et PIN correct
+      if (localMatch) {
+        // Hors-ligne : déverrouillage immédiat
+        if (!navigator.onLine) {
+          isAuthorizedMember = true;
+          setFailState({ count: 0, lockedUntil: 0 });
+          unlockApp(true);
+          return;
         }
-      },
-      function () {},
-      false
-    );
-    setScreenState('pin-setup', 'Créez un code PIN local (' + activePinLength + ' chiffres)');
-  }
-
-  async function handleSetupDigit(d) {
-    if (pinBuffer.length >= activePinLength) return;
-    pinBuffer += d;
-    renderDots('pinSetupDots', activePinLength, pinBuffer.length);
-    if (pinBuffer.length < activePinLength) return;
-
-    if (setupStage === 'first') {
-      setupFirstPin = pinBuffer;
-      pinBuffer = '';
-      setupStage = 'confirm';
-      setLockMsg('Confirmez votre code PIN en le ressaisissant.', 'info');
-      renderDots('pinSetupDots', activePinLength, 0);
-      var sub = $('lockSubtitle');
-      if (sub) sub.textContent = 'Confirmez votre code PIN';
-      return;
-    }
-
-    if (pinBuffer !== setupFirstPin) {
-      shakeDots('pinSetupDots');
-      setLockMsg('Les deux codes ne correspondent pas. Recommencez.', '');
-      setupStage = 'first';
-      setupFirstPin = '';
-      pinBuffer = '';
-      renderDots('pinSetupDots', activePinLength, 0);
-      var sub2 = $('lockSubtitle');
-      if (sub2) sub2.textContent = 'Créez un code PIN local (' + activePinLength + ' chiffres)';
-      return;
-    }
-
-    var salt = new Uint8Array(16);
-    crypto.getRandomValues(salt);
-    var hash = await hashPin(pinBuffer, salt, PIN_ITERATIONS);
-    window.safeJsonSet(PIN_KEY, {
-      salt: window.bytesToBase64(salt),
-      hash: hash,
-      iterations: PIN_ITERATIONS,
-      digits: activePinLength,
-      createdAt: new Date().toISOString()
-    });
-    setFailState({ count: 0, lockedUntil: 0 });
-    pinBuffer = '';
-    setupFirstPin = '';
-    setLockMsg('');
-    if (window.showToast) window.showToast({ bold: 'Code PIN enregistré', text: 'sur cet appareil' });
-    unlockApp();
-  }
-
-  function showPinUnlock() {
-    var meta = getPinMeta();
-    if (!meta) { unlockApp(); return; }
-    pinBuffer = '';
-    setLockMsg('');
-    var bio = getBioMeta();
-    var canBio = Boolean(bio && bioSupported);
-    var bioBtn = $('pinBioBtn');
-    if (bioBtn) bioBtn.classList.toggle('hidden', !canBio);
-    renderDots('pinUnlockDots', meta.digits, 0);
-    buildPad(
-      'pinUnlockPad',
-      handleUnlockDigit,
-      function () {
-        if (pinBuffer.length > 0) {
-          pinBuffer = pinBuffer.slice(0, -1);
-          renderDots('pinUnlockDots', meta.digits, pinBuffer.length);
+        // En ligne : vérifier que la session est bien dans trip_members (sinon revalider via RPC)
+        var client = window.ensureSupabaseClient ? window.ensureSupabaseClient() : window.supabaseClient;
+        if (client) {
+          var sesRes = await client.auth.getSession();
+          var sesUser = sesRes && sesRes.data && sesRes.data.session ? sesRes.data.session.user : null;
+          if (sesUser && await verifyMembershipOnline(sesUser)) {
+            currentUser = sesUser;
+            isAuthorizedMember = true;
+            setFailState({ count: 0, lockedUntil: 0 });
+            unlockApp(true);
+            return;
+          }
         }
-      },
-      unlockWithBiometrics,
-      canBio
-    );
-    setScreenState('locked', 'Entrez votre code PIN pour ouvrir le carnet');
-    checkCooldown();
+        // Session absente/expirée : ré-autoriser silencieusement avec ce même PIN
+        var reAuth = await unlockOnlineWithPin(pin);
+        if (reAuth.ok) {
+          setFailState({ count: 0, lockedUntil: 0 });
+          unlockApp(true);
+          return;
+        }
+        // Si réseau/RPC KO mais PIN local OK : laisser consulter hors-ligne avec message discret
+        if (reAuth.error !== 'invalid_pin' && reAuth.error !== 'locked') {
+          if (reAuth.error === 'anon_disabled') {
+            setLockMsg("Activez « Allow anonymous sign-ins » dans Supabase → Authentication → Sign In / Providers.", '');
+          } else if (reAuth.error === 'rpc_missing') {
+            setLockMsg("Exécutez d'abord la nouvelle version de supabase/schema_and_rls.sql dans Supabase.", '');
+          }
+          isAuthorizedMember = Boolean(currentUser);
+          unlockApp(true);
+          return;
+        }
+        recordLocalFailure('Le code PIN a été modifié côté serveur. Saisissez le nouveau code.', reAuth.lockedSeconds);
+        return;
+      }
+
+      // Cas 2 : premier accès sur cet appareil (ou PIN changé côté serveur)
+      if (!navigator.onLine) {
+        recordLocalFailure(hasLocal ? 'Code PIN incorrect.' : 'Première connexion : réseau requis pour vérifier le code PIN.');
+        return;
+      }
+
+      var res = await unlockOnlineWithPin(pin);
+      if (res.ok) {
+        setFailState({ count: 0, lockedUntil: 0 });
+        unlockApp(true);
+        return;
+      }
+
+      if (res.error === 'anon_disabled') {
+        setLockMsg("Supabase : activez « Allow anonymous sign-ins » dans Authentication → Sign In / Providers.", '');
+      } else if (res.error === 'rpc_missing') {
+        setLockMsg("Exécutez le script supabase/schema_and_rls.sql dans l'éditeur SQL de Supabase.", '');
+      } else if (res.error === 'pin_not_configured') {
+        setLockMsg("Aucun code PIN configuré dans la table trip_pin_config sur Supabase.", '');
+      } else if (res.error === 'locked' || res.lockedSeconds > 0) {
+        recordLocalFailure('Trop de tentatives. Patientez.', res.lockedSeconds || 60);
+      } else if (res.error === 'invalid_pin') {
+        recordLocalFailure();
+      } else {
+        setLockMsg('Connexion Supabase impossible (' + (res.detail || res.error) + ').', '');
+      }
+    } catch (err) {
+      setLockMsg('Erreur réseau lors de la vérification du code PIN.', '');
+    } finally {
+      isSubmitting = false;
+      if (btn) { btn.disabled = false; btn.textContent = 'Déverrouiller'; }
+    }
   }
 
-  async function handleUnlockDigit(d) {
-    var meta = getPinMeta();
-    if (!meta || checkCooldown()) return;
-    if (pinBuffer.length >= meta.digits) return;
-    pinBuffer += d;
-    renderDots('pinUnlockDots', meta.digits, pinBuffer.length);
-    if (pinBuffer.length < meta.digits) return;
-
-    var entered = pinBuffer;
-    pinBuffer = '';
-    var salt = window.base64ToBytes(meta.salt);
-    var computed = await hashPin(entered, salt, meta.iterations || PIN_ITERATIONS);
-
-    if (computed === meta.hash) {
-      setFailState({ count: 0, lockedUntil: 0 });
-      setLockMsg('');
-      unlockApp();
-      return;
-    }
-
-    var fails = getFailState();
-    fails.count += 1;
-    shakeDots('pinUnlockDots');
-    renderDots('pinUnlockDots', meta.digits, 0);
-
-    if (fails.count >= MAX_PIN_FAILS) {
-      // Réinitialisation complète vers Supabase Auth
-      localStorage.removeItem(PIN_KEY);
-      localStorage.removeItem(BIO_KEY);
-      setFailState({ count: 0, lockedUntil: 0 });
-      await signOutFull('Trop de tentatives PIN. Reconnectez-vous avec votre e-mail et mot de passe.');
-      return;
-    }
-
-    if (fails.count >= 3) {
-      var waitSec = Math.min(120, 15 * Math.pow(2, fails.count - 3));
-      fails.lockedUntil = Date.now() + waitSec * 1000;
-      setFailState(fails);
-      checkCooldown();
-    } else {
-      setFailState(fails);
-      setLockMsg('Code PIN incorrect (' + fails.count + '/' + MAX_PIN_FAILS + ').', '');
-    }
-  }
-
-  // ---------- Verrouillage / déverrouillage & nettoyage mémoire ----------
+  // ---------- Verrouillage / déverrouillage & nettoyage ----------
   function cleanupSensitiveUI() {
     if (typeof window.closeLightbox === 'function') window.closeLightbox();
     if (typeof window.closeLodgingModal === 'function') window.closeLodgingModal();
     if (typeof window.closeMealModal === 'function') window.closeMealModal();
     if (typeof window.closeModalEl === 'function') window.closeModalEl('securityModal');
-    if (window.Vault && typeof window.Vault.lock === 'function') {
-      window.Vault.lock();
-    }
+    if (window.Vault && typeof window.Vault.lock === 'function') window.Vault.lock();
   }
 
   function lockApp() {
     clearTimeout(idleTimer);
     cleanupSensitiveUI();
-    if (getPinMeta()) {
-      showPinUnlock();
-    } else if (currentUser) {
-      startPinSetup(false);
-    } else {
-      setScreenState('login', 'Connectez-vous pour accéder au carnet');
-    }
+    setLockMsg('');
+    var inp = $('pinCodeInput');
+    if (inp) { inp.value = ''; inp.type = 'password'; }
+    var eye = $('pinToggleVisBtn');
+    if (eye) { eye.setAttribute('aria-pressed', 'false'); eye.setAttribute('aria-label', 'Afficher le code PIN'); }
+    setScreenState('locked', 'Entrez le code PIN partagé');
   }
   window.lockApp = lockApp;
 
-  var appHydratedOnce = false;
-  function unlockApp() {
+  function unlockApp(fromFormSubmit) {
     setScreenState('unlocked');
+    // Laisse un bref instant au gestionnaire de mots de passe (Proton Pass) avant d'effacer le champ
+    if (fromFormSubmit) {
+      setTimeout(function () {
+        var inp = $('pinCodeInput');
+        if (inp) { inp.value = ''; inp.type = 'password'; }
+      }, 250);
+    }
     resetIdleTimer();
     if (!appHydratedOnce) {
       appHydratedOnce = true;
@@ -475,32 +529,7 @@
     }
   });
 
-  // ---------- Couche A : Supabase Auth + trip_members ----------
-  async function verifyMembershipOnline(user) {
-    var client = window.ensureSupabaseClient ? window.ensureSupabaseClient() : window.supabaseClient;
-    if (!client || !user) return false;
-    if (!navigator.onLine) {
-      // Hors-ligne avec session persistée : conserver l'accès local déjà autorisé
-      return localStorage.getItem('islande_member_ok') === user.id;
-    }
-    try {
-      var res = await client.from('trip_members').select('user_id').eq('user_id', user.id).maybeSingle();
-      if (res.error) {
-        console.warn('[auth] Vérification trip_members impossible :', res.error);
-        return localStorage.getItem('islande_member_ok') === user.id;
-      }
-      if (res.data && res.data.user_id) {
-        try { localStorage.setItem('islande_member_ok', user.id); } catch (e) {}
-        return true;
-      }
-      localStorage.removeItem('islande_member_ok');
-      return false;
-    } catch (e) {
-      return localStorage.getItem('islande_member_ok') === user.id;
-    }
-  }
-
-  async function signOutFull(message) {
+  async function forgetDevice(message) {
     cleanupSensitiveUI();
     if (typeof window.stopSupabaseRealtime === 'function') window.stopSupabaseRealtime();
     var client = window.ensureSupabaseClient ? window.ensureSupabaseClient() : window.supabaseClient;
@@ -510,32 +539,31 @@
     currentUser = null;
     isAuthorizedMember = false;
     appHydratedOnce = false;
-    localStorage.removeItem('islande_member_ok');
+    localStorage.removeItem(PIN_KEY);
+    localStorage.removeItem(BIO_KEY);
+    localStorage.removeItem(MEMBER_OK_KEY);
+    setFailState({ count: 0, lockedUntil: 0 });
     setLockMsg(message || '', message ? 'info' : '');
-    setScreenState('login', 'Connectez-vous pour accéder au carnet');
+    setScreenState('locked', 'Entrez le code PIN partagé');
   }
 
   window.isAppAuthorizedOnline = function () {
     return Boolean(currentUser && isAuthorizedMember);
   };
-
   window.getCurrentAuthUser = function () { return currentUser; };
-
   window.refreshAuthOnOnline = async function () {
     if (!currentUser) return;
-    isAuthorizedMember = await verifyMembershipOnline(currentUser);
-    if (!isAuthorizedMember) {
-      await signOutFull('Compte retiré des membres autorisés.');
+    var ok = await verifyMembershipOnline(currentUser);
+    isAuthorizedMember = ok;
+    if (!ok) {
+      lockApp();
+      setLockMsg('Session expirée : resaisissez votre code PIN pour resynchroniser.', 'info');
     }
   };
 
-  // ---------- Modale Réglages Sécurité ----------
   function refreshSecurityModal() {
-    var acc = $('secAccountLabel');
-    if (acc) acc.textContent = currentUser ? (currentUser.email || 'Authentifié') : 'Non connecté';
-    var pin = getPinMeta();
     var pinState = $('secPinState');
-    if (pinState) pinState.textContent = pin ? ('Actif (' + pin.digits + ' chiffres)') : 'Non configuré';
+    if (pinState) pinState.textContent = getPinMeta() ? 'Code PIN mémorisé (hors-ligne OK)' : 'En attente de connexion';
     var bio = getBioMeta();
     var bioState = $('secBioState');
     var bioBtn = $('secToggleBioBtn');
@@ -557,73 +585,22 @@
   }
 
   function wireEvents() {
-    var loginForm = $('authLoginForm');
-    if (loginForm) {
-      loginForm.addEventListener('submit', async function (e) {
-        e.preventDefault();
-        var client = window.ensureSupabaseClient ? window.ensureSupabaseClient() : window.supabaseClient;
-        if (!client) { setLockMsg("Client Supabase indisponible (hors-ligne).", ''); return; }
-        var email = ($('authEmail')?.value || '').trim();
-        var password = $('authPassword')?.value || '';
-        if (!email || !password) { setLockMsg('Saisissez votre e-mail et votre mot de passe.', ''); return; }
+    $('pinLoginForm')?.addEventListener('submit', handlePinSubmit);
 
-        var btn = $('authLoginBtn');
-        if (btn) { btn.disabled = true; btn.textContent = 'Connexion…'; }
-        setLockMsg('');
-        try {
-          var res = await client.auth.signInWithPassword({ email: email, password: password });
-          if (res.error || !res.data || !res.data.user) {
-            setLockMsg('Identifiants invalides ou réseau indisponible.', '');
-            return;
-          }
-          currentUser = res.data.user;
-          isAuthorizedMember = await verifyMembershipOnline(currentUser);
-          if (!isAuthorizedMember) {
-            setScreenState('unauthorized', 'Accès refusé');
-            return;
-          }
-          $('authPassword').value = '';
-          if (getPinMeta()) showPinUnlock();
-          else startPinSetup(false);
-        } catch (err) {
-          setLockMsg('Erreur réseau lors de la connexion.', '');
-        } finally {
-          if (btn) { btn.disabled = false; btn.textContent = 'Se connecter'; }
-        }
-      });
-    }
+    $('pinToggleVisBtn')?.addEventListener('click', function () {
+      var inp = $('pinCodeInput');
+      var btn = $('pinToggleVisBtn');
+      if (!inp || !btn) return;
+      var show = (inp.type === 'password');
+      inp.type = show ? 'text' : 'password';
+      btn.setAttribute('aria-pressed', String(show));
+      btn.setAttribute('aria-label', show ? 'Masquer le code PIN' : 'Afficher le code PIN');
+      btn.innerHTML = show ? '<i data-lucide="eye-off"></i>' : '<i data-lucide="eye"></i>';
+      if (window.refreshIcons) window.refreshIcons(btn);
+    });
 
-    $('authUnauthSignOut')?.addEventListener('click', function () { signOutFull(); });
-    $('pinLogoutBtn')?.addEventListener('click', function () { signOutFull(); });
-    $('pinSetupSignOutBtn')?.addEventListener('click', function () { signOutFull(); });
-    $('pinForgotBtn')?.addEventListener('click', function () {
-      localStorage.removeItem(PIN_KEY);
-      localStorage.removeItem(BIO_KEY);
-      setFailState({ count: 0, lockedUntil: 0 });
-      signOutFull('PIN réinitialisé. Reconnectez-vous pour en choisir un nouveau.');
-    });
-    $('pinSetupSkipBtn')?.addEventListener('click', function () {
-      setLockMsg('');
-      unlockApp();
-    });
     $('pinBioBtn')?.addEventListener('click', unlockWithBiometrics);
 
-    document.querySelectorAll('[data-pin-len]').forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        activePinLength = Number(btn.dataset.pinLen) === 6 ? 6 : 4;
-        setupStage = 'first';
-        setupFirstPin = '';
-        pinBuffer = '';
-        document.querySelectorAll('[data-pin-len]').forEach(function (b) {
-          b.classList.toggle('on', Number(b.dataset.pinLen) === activePinLength);
-        });
-        renderDots('pinSetupDots', activePinLength, 0);
-        var sub = $('lockSubtitle');
-        if (sub) sub.textContent = 'Créez un code PIN local (' + activePinLength + ' chiffres)';
-      });
-    });
-
-    // Bouton cadenas topbar
     $('openSecurityBtn')?.addEventListener('click', function () {
       refreshSecurityModal();
       if (window.openModalEl) window.openModalEl('securityModal');
@@ -633,21 +610,14 @@
     $('secDoneBtn')?.addEventListener('click', closeSec);
     if (window.wireModal) window.wireModal('securityModal', closeSec);
 
-    $('secLockNowBtn')?.addEventListener('click', function () {
-      closeSec();
-      lockApp();
-    });
-    $('secConfigurePinBtn')?.addEventListener('click', function () {
-      closeSec();
-      startPinSetup(true);
-    });
+    $('secLockNowBtn')?.addEventListener('click', function () { closeSec(); lockApp(); });
     $('secToggleBioBtn')?.addEventListener('click', async function () {
       if (getBioMeta()) {
         localStorage.removeItem(BIO_KEY);
         if (window.showToast) window.showToast('Biométrie désactivée');
       } else {
         if (!getPinMeta()) {
-          if (window.showToast) window.showToast('Définissez d’abord un code PIN de secours');
+          if (window.showToast) window.showToast("Déverrouillez d'abord une fois avec le code PIN");
           return;
         }
         await enrollBiometrics();
@@ -665,9 +635,10 @@
       p.lockOnHide = Boolean(e.target.checked);
       savePrefs(p);
     });
-    $('secSignOutBtn')?.addEventListener('click', function () {
+    $('secForgetDeviceBtn')?.addEventListener('click', function () {
+      if (!confirm('Oublier le code PIN et la biométrie sur cet appareil ?')) return;
       closeSec();
-      signOutFull();
+      forgetDevice('Appareil réinitialisé. Entrez le code PIN pour vous reconnecter.');
     });
   }
 
@@ -676,51 +647,34 @@
     bioSupported = await detectBiometrics();
 
     var client = window.ensureSupabaseClient ? window.ensureSupabaseClient() : window.supabaseClient;
-    if (!client) {
-      // Hors-ligne au tout premier lancement sans cache Supabase
-      var cached = window.safeJsonGet('islande_2027_auth', null);
-      if (cached && getPinMeta()) {
-        currentUser = cached.user || null;
-        isAuthorizedMember = true;
-        showPinUnlock();
-        return;
-      }
-      setScreenState('login', 'Mode hors-ligne : reconnectez-vous dès que le réseau revient.');
-      return;
-    }
-
-    try {
-      var sesRes = await client.auth.getSession();
-      var session = sesRes && sesRes.data ? sesRes.data.session : null;
-      if (!session || !session.user) {
-        setScreenState('login', 'Connectez-vous pour accéder au carnet');
-        return;
-      }
-      currentUser = session.user;
-      isAuthorizedMember = await verifyMembershipOnline(currentUser);
-      if (!isAuthorizedMember) {
-        setScreenState('unauthorized', 'Compte non autorisé');
-        return;
-      }
-      // Si un PIN local est configuré : demander le PIN (et proposer biométrie)
-      if (getPinMeta()) {
-        showPinUnlock();
-      } else {
-        startPinSetup(false);
-      }
-
-      client.auth.onAuthStateChange(function (event, nextSession) {
-        if (event === 'SIGNED_OUT' || !nextSession) {
-          currentUser = null;
-          isAuthorizedMember = false;
-          cleanupSensitiveUI();
-          setScreenState('login', 'Session expirée — reconnectez-vous');
-        } else if (nextSession.user) {
-          currentUser = nextSession.user;
+    if (client) {
+      try {
+        var sesRes = await client.auth.getSession();
+        var session = sesRes && sesRes.data ? sesRes.data.session : null;
+        if (session && session.user) {
+          currentUser = session.user;
+          isAuthorizedMember = await verifyMembershipOnline(currentUser);
         }
-      });
-    } catch (e) {
-      setScreenState('login', 'Impossible de vérifier la session.');
+        client.auth.onAuthStateChange(function (event, nextSession) {
+          if (event === 'SIGNED_OUT' || !nextSession) {
+            currentUser = null;
+            isAuthorizedMember = false;
+            cleanupSensitiveUI();
+            setScreenState('locked', 'Entrez le code PIN partagé');
+          } else if (nextSession.user) {
+            currentUser = nextSession.user;
+          }
+        });
+      } catch (e) {}
+    } else {
+      var cached = window.safeJsonGet('islande_2027_auth', null);
+      if (cached && cached.user) {
+        currentUser = cached.user;
+        isAuthorizedMember = (localStorage.getItem(MEMBER_OK_KEY) === cached.user.id);
+      }
     }
+
+    setScreenState('locked', getPinMeta() ? 'Entrez le code PIN partagé' : 'Entrez le code PIN pour ouvrir le carnet');
+    checkCooldown();
   };
 })();

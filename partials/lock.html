@@ -1,68 +1,62 @@
-<!-- ÉCRAN DE VERROUILLAGE (Couche A : Supabase Auth / Couche B : PIN + Biométrie) -->
+<!-- ÉCRAN DE VERROUILLAGE SIMPLE (Code PIN unique partagé + Proton Pass + Biométrie optionnelle) -->
 <section id="lockScreen" role="dialog" aria-modal="true" aria-labelledby="lockHeading">
   <div class="lock-card">
     <div class="lock-head">
       <div class="lock-badge" aria-hidden="true"><i data-lucide="shield-check"></i></div>
       <h1 id="lockHeading">Islande 2027</h1>
-      <p id="lockSubtitle">Vérification de la session…</p>
-      <span id="lockUserEmail" class="lock-user-chip hidden"></span>
+      <p id="lockSubtitle">Entrez le code PIN partagé</p>
     </div>
 
     <div id="lockMessage" class="lock-msg hidden" role="alert"></div>
 
-    <!-- État 1 : Connexion Supabase Auth -->
-    <form id="authLoginForm" class="lock-panel hidden" novalidate>
-      <div class="fld">
-        <label for="authEmail">Adresse e-mail</label>
-        <input type="email" id="authEmail" autocomplete="username" placeholder="nom@exemple.fr" required />
+    <!-- Formulaire standard détectable par Proton Pass / gestionnaires de mots de passe -->
+    <form id="pinLoginForm" class="lock-panel" method="post" action="#" autocomplete="on" novalidate>
+      <div class="lock-id-row">
+        <label for="pinUsername" class="lock-id-label">Carnet</label>
+        <input
+          type="text"
+          id="pinUsername"
+          name="username"
+          class="lock-id-input"
+          value="Islande2027"
+          autocomplete="username"
+          spellcheck="false"
+        />
       </div>
-      <div class="fld">
-        <label for="authPassword">Mot de passe</label>
-        <input type="password" id="authPassword" autocomplete="current-password" placeholder="••••••••" required />
-      </div>
-      <button type="submit" id="authLoginBtn" class="btn-aurora w-full">Se connecter</button>
-      <p class="lock-note">
-        Accès privé réservé aux 2 voyageurs autorisés (inscriptions publiques désactivées).
-        Toutes les données restent protégées côté serveur par Supabase Auth &amp; RLS.
-      </p>
-    </form>
 
-    <!-- État 2 : Compte non autorisé -->
-    <div id="authUnauthorizedPanel" class="lock-panel hidden">
-      <p class="lock-msg">Ce compte n'est pas inscrit dans <strong>trip_members</strong>. Contactez le propriétaire du projet Supabase.</p>
-      <button type="button" id="authUnauthSignOut" class="btn-ghost w-full">Changer de compte</button>
-    </div>
-
-    <!-- État 3 : Configuration du code PIN local -->
-    <div id="pinSetupPanel" class="lock-panel hidden">
-      <div class="lock-len-row" role="group" aria-label="Longueur du code PIN">
-        <button type="button" class="seg-btn on" data-pin-len="4">4 chiffres</button>
-        <button type="button" class="seg-btn" data-pin-len="6">6 chiffres</button>
+      <div class="pin-field-wrap">
+        <label for="pinCodeInput" class="sr-only">Code PIN du carnet</label>
+        <input
+          type="password"
+          id="pinCodeInput"
+          name="password"
+          class="pin-input"
+          inputmode="numeric"
+          pattern="[0-9]*"
+          minlength="4"
+          maxlength="12"
+          autocomplete="current-password"
+          placeholder="••••••"
+          enterkeyhint="go"
+          required
+        />
+        <button type="button" id="pinToggleVisBtn" class="pin-eye-btn" aria-label="Afficher le code PIN" aria-pressed="false">
+          <i data-lucide="eye"></i>
+        </button>
       </div>
-      <div id="pinSetupDots" class="pin-dots" aria-label="Saisie du code PIN"></div>
-      <div id="pinSetupPad" class="pin-pad" aria-label="Pavé numérique"></div>
-      <p class="lock-note">
-        Le code PIN est haché localement (PBKDF2-SHA256) et sert au <strong>déverrouillage rapide d'un appareil déjà connecté</strong>.
-        La sécurité serveur repose sur votre session Supabase Auth et le chiffrement du coffre-fort.
-      </p>
-      <div class="lock-links">
-        <button type="button" id="pinSetupSkipBtn" class="lock-link">Configurer plus tard</button>
-        <button type="button" id="pinSetupSignOutBtn" class="lock-link danger">Déconnexion</button>
-      </div>
-    </div>
 
-    <!-- État 4 : Déverrouillage rapide PIN / Biométrie -->
-    <div id="pinUnlockPanel" class="lock-panel hidden">
-      <div id="pinUnlockDots" class="pin-dots" aria-label="Saisie du code PIN"></div>
-      <div id="pinUnlockPad" class="pin-pad" aria-label="Pavé numérique"></div>
+      <button type="submit" id="pinSubmitBtn" class="btn-aurora w-full">Déverrouiller</button>
+
+      <div id="pinKeypad" class="pin-pad" aria-label="Pavé numérique"></div>
+
       <button type="button" id="pinBioBtn" class="btn-ghost w-full hidden">
         <i data-lucide="fingerprint"></i> Déverrouiller avec biométrie
       </button>
-      <div class="lock-links">
-        <button type="button" id="pinForgotBtn" class="lock-link">PIN oublié ? Reconnexion e-mail</button>
-        <button type="button" id="pinLogoutBtn" class="lock-link danger">Déconnexion</button>
-      </div>
-    </div>
+
+      <p class="lock-note">
+        Pas de compte ni d'e-mail. Enregistrez ce code dans <strong>Proton Pass</strong> pour le remplir en 1 clic.
+      </p>
+    </form>
   </div>
 </section>
 
@@ -77,17 +71,10 @@
     <div class="form-stack">
       <div class="sec-row">
         <div>
-          <strong>Compte connecté</strong>
-          <small id="secAccountLabel">—</small>
+          <strong>Accès rapide</strong>
+          <small id="secPinState">Code PIN partagé</small>
         </div>
         <button type="button" id="secLockNowBtn" class="btn-aurora sm">Verrouiller</button>
-      </div>
-      <div class="sec-row">
-        <div>
-          <strong>Code PIN rapide</strong>
-          <small id="secPinState">Non configuré</small>
-        </div>
-        <button type="button" id="secConfigurePinBtn" class="btn-ghost sm">Définir / Modifier</button>
       </div>
       <div class="sec-row">
         <div>
@@ -112,16 +99,16 @@
       <div class="sec-row">
         <div>
           <strong>Verrouiller en quittant l'appli</strong>
-          <small>Pratique mais redemande le PIN à chaque retour</small>
+          <small>Redemande le code PIN ou l'empreinte au retour</small>
         </div>
         <input type="checkbox" id="secLockOnHide" aria-label="Verrouiller en quittant l'application" />
       </div>
       <p class="lock-note">
-        <strong>Rappel :</strong> PIN &amp; biométrie WebAuthn protègent l'accès visuel local sur cet appareil.
-        Vos données distantes sont protégées par Supabase Auth + RLS, et vos PDF du coffre-fort par chiffrement AES-256-GCM.
+        <strong>Info :</strong> ce code unique est vérifié côté serveur (Supabase) lors de la première connexion sur un appareil, puis en local pour marcher hors-ligne.
+        Pour vos PDF d'identité, le coffre-fort utilise en plus sa propre phrase secrète chiffrée (AES-256-GCM).
       </p>
       <div class="sheet-actions">
-        <button type="button" id="secSignOutBtn" class="btn-ghost btn-danger-ghost sm">Se déconnecter</button>
+        <button type="button" id="secForgetDeviceBtn" class="btn-ghost btn-danger-ghost sm">Oublier cet appareil</button>
         <button type="button" id="secDoneBtn" class="btn-aurora sm">Fermer</button>
       </div>
     </div>
