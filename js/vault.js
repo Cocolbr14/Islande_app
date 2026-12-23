@@ -28,6 +28,9 @@
   var verifierCache = null;   // { salt, iv, ct } depuis iceland_trip_config
   var activeCategory = 'all';
   var activeBlobUrls = new Set();
+  var activeShareFile = null;
+  var activeShareTitle = '';
+  var useShareOnOpenLink = false;
   var localCachedIds = new Set();
   var docsMeta = [];
   var $ = function (id) { return document.getElementById(id); };
@@ -351,6 +354,106 @@
     return await res.data.arrayBuffer();
   }
 
+  function isMobilePdfFallback() {
+    var ua = navigator.userAgent || '';
+    var isTouchMobile = /android|iphone|ipad|ipod/i.test(ua);
+    // Chrome Android renvoie pdfViewerEnabled === false et affiche une page grise cassée sur les iframes blob: PDF
+    return navigator.pdfViewerEnabled === false || isTouchMobile;
+  }
+
+  function buildSafeFilename(doc, mime) {
+    var base = String(doc.original_name || doc.title || 'document')
+      .replace(/[^\w.\- ()éèêàùîôç]/gi, '_')
+      .trim() || 'document';
+    if (mime === 'application/pdf' && !/\.pdf$/i.test(base)) base += '.pdf';
+    else if (mime === 'image/jpeg' && !/\.jpe?g$/i.test(base)) base += '.jpg';
+    else if (mime === 'image/png' && !/\.png$/i.test(base)) base += '.png';
+    else if (mime === 'image/webp' && !/\.webp$/i.test(base)) base += '.webp';
+    return base;
+  }
+
+  function canShareFile(file) {
+    try {
+      return Boolean(file && typeof navigator.share === 'function' && typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] }));
+    } catch (e) {
+      return false;
+    }
+  }
+
+  async function shareActiveFile() {
+    if (!activeShareFile) return;
+    try {
+      await navigator.share({
+        files: [activeShareFile],
+        title: activeShareTitle || activeShareFile.name
+      });
+    } catch (err) {
+      if (err && err.name !== 'AbortError') {
+        showErr('vaultListErr', "Ouverture via l'application externe impossible. Essayez « Télécharger ».");
+      }
+    }
+  }
+
+  function renderPdfIframe(body, url, title) {
+    body.textContent = '';
+    var ifr = document.createElement('iframe');
+    ifr.src = url;
+    ifr.title = title || 'PDF';
+    body.appendChild(ifr);
+  }
+
+  function renderMobilePdfCard(body, doc, url, safeName, fileObj) {
+    body.textContent = '';
+    var card = document.createElement('div');
+    card.className = 'vault-pdf-fallback';
+
+    var ico = document.createElement('div');
+    ico.className = 'vault-pdf-ico';
+    ico.setAttribute('aria-hidden', 'true');
+    ico.textContent = '📄';
+
+    var h4 = document.createElement('h4');
+    h4.textContent = doc.title || safeName;
+
+    var p = document.createElement('p');
+    p.textContent = "Ce navigateur mobile n'affiche pas les PDF déchiffrés directement dans la fenêtre. Ouvrez-le dans votre lecteur PDF ou enregistrez-le sur le téléphone.";
+
+    var actions = document.createElement('div');
+    actions.className = 'vault-pdf-actions';
+
+    var shareable = canShareFile(fileObj);
+    if (shareable) {
+      var shareBtn = document.createElement('button');
+      shareBtn.type = 'button';
+      shareBtn.className = 'btn-aurora';
+      shareBtn.textContent = 'Ouvrir dans mon lecteur PDF';
+      shareBtn.addEventListener('click', shareActiveFile);
+      actions.appendChild(shareBtn);
+    }
+
+    var dlBtn = document.createElement('a');
+    dlBtn.className = shareable ? 'btn-ghost' : 'btn-aurora';
+    dlBtn.href = url;
+    dlBtn.download = safeName;
+    dlBtn.textContent = 'Télécharger le PDF (' + formatBytes(doc.size_bytes) + ')';
+    actions.appendChild(dlBtn);
+
+    var tryBtn = document.createElement('button');
+    tryBtn.type = 'button';
+    tryBtn.className = 'btn-quiet';
+    tryBtn.textContent = "Tenter l'aperçu intégré quand même";
+    tryBtn.addEventListener('click', function () {
+      renderPdfIframe(body, url, doc.title || 'PDF');
+    });
+    actions.appendChild(tryBtn);
+
+    card.appendChild(ico);
+    card.appendChild(h4);
+    card.appendChild(p);
+    card.appendChild(actions);
+    body.appendChild(card);
+  }
+
   async function openDocPreview(docId) {
     if (!vaultPassphrase) {
       showErr('vaultListErr', 'Coffre verrouillé.');
@@ -364,18 +467,27 @@
       var ct = await fetchCiphertextForDoc(doc);
       var plain = await decryptBytes(vaultPassphrase, doc.salt, doc.iv, ct);
       var mime = ALLOWED_MIMES.has(doc.mime_type) ? doc.mime_type : 'application/octet-stream';
+      var safeName = buildSafeFilename(doc, mime);
       var blob = new Blob([plain], { type: mime });
       var url = URL.createObjectURL(blob);
       activeBlobUrls.add(url);
+
+      try {
+        activeShareFile = (typeof File === 'function') ? new File([plain], safeName, { type: mime }) : null;
+      } catch (e) {
+        activeShareFile = null;
+      }
+      activeShareTitle = doc.title || safeName;
 
       var body = $('vaultPreviewBody');
       if (body) {
         body.textContent = '';
         if (mime === 'application/pdf') {
-          var ifr = document.createElement('iframe');
-          ifr.src = url;
-          ifr.title = doc.title || 'PDF';
-          body.appendChild(ifr);
+          if (isMobilePdfFallback()) {
+            renderMobilePdfCard(body, doc, url, safeName, activeShareFile);
+          } else {
+            renderPdfIframe(body, url, doc.title || 'PDF');
+          }
         } else {
           var img = document.createElement('img');
           img.src = url;
@@ -386,14 +498,20 @@
       var titleEl = $('vaultPreviewTitle');
       if (titleEl) titleEl.textContent = doc.title || 'Document';
       var metaEl = $('vaultPreviewMeta');
-      if (metaEl) metaEl.textContent = (doc.original_name || 'fichier') + ' · ' + formatBytes(doc.size_bytes);
+      if (metaEl) metaEl.textContent = safeName + ' · ' + formatBytes(doc.size_bytes);
+
+      var shareable = (mime === 'application/pdf' && canShareFile(activeShareFile));
+      useShareOnOpenLink = shareable;
 
       var openLink = $('vaultOpenTabLink');
-      if (openLink) openLink.href = url;
+      if (openLink) {
+        openLink.href = url;
+        openLink.textContent = shareable ? 'Ouvrir / Partager' : 'Ouvrir';
+      }
       var dlLink = $('vaultDownloadLink');
       if (dlLink) {
         dlLink.href = url;
-        dlLink.download = (doc.original_name || (doc.title || 'document')).replace(/[^\w.\- ()éèêàùîôç]/gi, '_');
+        dlLink.download = safeName;
       }
 
       if (window.openModalEl) window.openModalEl('vaultPreviewModal');
@@ -419,6 +537,9 @@
     if (openLink) openLink.removeAttribute('href');
     var dlLink = $('vaultDownloadLink');
     if (dlLink) dlLink.removeAttribute('href');
+    activeShareFile = null;
+    activeShareTitle = '';
+    useShareOnOpenLink = false;
     revokeAllBlobUrls();
     if (window.closeModalEl) window.closeModalEl('vaultPreviewModal');
   }
@@ -660,6 +781,17 @@
       else if (act === 'delete') deleteDoc(id);
     });
 
+    // Sort la modale de <main> (z-index: 4) pour qu'elle passe au-dessus de #topbar et #mobileBottomNav
+    var previewModal = $('vaultPreviewModal');
+    if (previewModal && previewModal.parentElement !== document.body) {
+      document.body.appendChild(previewModal);
+    }
+    $('vaultOpenTabLink')?.addEventListener('click', function (ev) {
+      if (useShareOnOpenLink && activeShareFile) {
+        ev.preventDefault();
+        shareActiveFile();
+      }
+    });
     $('closeVaultPreviewBtn')?.addEventListener('click', closeDocPreview);
     if (window.wireModal) window.wireModal('vaultPreviewModal', closeDocPreview);
 
