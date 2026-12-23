@@ -1,90 +1,90 @@
-  <!-- CHAPITRE V — LES BILLETS -->
-  <section id="flights-section" class="chapter" data-mood="vols">
-    <div class="wrap">
-      <div class="chap-head reveal">
-        <span class="chap-num" aria-hidden="true">V</span>
-        <p class="chap-kicker">Chapitre V</p>
-        <h2 class="chap-title">Les billets</h2>
-      </div>
-
-      <div class="passes">
-        <!-- Vol Aller -->
-        <article class="pass reveal">
-          <div class="pass-main">
-            <div class="pass-top">
-              <span class="pass-air"><i data-lucide="plane-takeoff"></i> Vol Aller • EJU4583</span>
-              <span class="pass-date">Mardi 26 Janvier 2027</span>
-            </div>
-            <div class="pass-route">
-              <div class="pass-city"><b>CDG</b><span>Paris</span></div>
-              <div class="pass-path" aria-hidden="true"><i></i><svg viewBox="0 0 24 24" fill="currentColor"><path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/></svg></div>
-              <div class="pass-city r"><b>KEF</b><span>Keflavík</span></div>
-            </div>
-            <div class="pass-times">
-              <div><small>Départ Paris</small><strong>05h00</strong><span>CDG (Terminal 2D)</span></div>
-              <div class="r"><small>Arrivée Islande</small><strong class="acc">07h50</strong><span>Keflavík (KEF)</span></div>
-            </div>
-            <div class="pass-pax"><small>Passagers</small><b>Corentin LEBOUCHER &amp; Amandine</b></div>
-          </div>
-          <div class="pass-stub">
-            <div class="stub-row"><span>Dépose-bagages ouvre</span><strong>02h00</strong></div>
-            <div class="stub-row"><span>Dépose-bagages ferme</span><strong class="warn">04h00</strong></div>
-            <div class="stub-row"><span>Fin enregistrement</span><em>04h00 (H-60 min)</em></div>
-            <div class="transport">
-              <label for="tr-arrival-mode"><i data-lucide="route"></i> Au départ de l'aéroport</label>
-              <select id="tr-arrival-mode" onchange="saveTransport('arrival')">
-                <option value="">Choisir…</option>
-                <option>Voiture de location</option>
-                <option>Bus Flybus / Airport Direct</option>
-                <option>Taxi / VTC</option>
-                <option>Navette de l'hôtel</option>
-                <option>À pied</option>
-                <option>Autre</option>
-              </select>
-              <input type="text" id="tr-arrival-notes" onchange="saveTransport('arrival')" placeholder="Précisions (horaire, résa, lien…)" />
-            </div>
-            <div class="barcode" aria-hidden="true"></div>
-          </div>
-        </article>
-
-        <!-- Vol Retour -->
-        <article class="pass pass-return reveal d1">
-          <div class="pass-main">
-            <div class="pass-top">
-              <span class="pass-air"><i data-lucide="plane-landing"></i> Vol Retour • EJU4584</span>
-              <span class="pass-date">Mardi 02 Février 2027</span>
-            </div>
-            <div class="pass-route">
-              <div class="pass-city"><b>KEF</b><span>Keflavík</span></div>
-              <div class="pass-path" aria-hidden="true"><i></i><svg viewBox="0 0 24 24" fill="currentColor"><path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/></svg></div>
-              <div class="pass-city r"><b>CDG</b><span>Paris</span></div>
-            </div>
-            <div class="pass-times">
-              <div><small>Départ Islande</small><strong>08h30</strong><span>Keflavík (KEF)</span></div>
-              <div class="r"><small>Arrivée Paris</small><strong class="acc">12h55</strong><span>CDG (Terminal 2D)</span></div>
-            </div>
-            <div class="pass-pax"><small>Passagers</small><b>Corentin LEBOUCHER &amp; Amandine</b></div>
-          </div>
-          <div class="pass-stub">
-            <div class="stub-row"><span>Dépose-bagages ouvre</span><strong>06h30</strong></div>
-            <div class="stub-row"><span>Dépose-bagages ferme</span><strong class="warn">07h50</strong></div>
-            <div class="stub-row"><span>Restitution 4x4</span><strong class="ok">Lundi 01 Février au soir</strong></div>
-            <div class="transport">
-              <label for="tr-departure-mode"><i data-lucide="route"></i> Pour rejoindre l'aéroport</label>
-              <select id="tr-departure-mode" onchange="saveTransport('departure')">
-                <option value="">Choisir…</option>
-                <option>Voiture de location</option>
-                <option>Bus Flybus / Airport Direct</option>
-                <option>Taxi / VTC</option>
-                <option>Navette de l'hôtel</option>
-                <option>À pied</option>
-                <option>Autre</option>
-              </select>
-              <input type="text" id="tr-departure-notes" onchange="saveTransport('departure')" placeholder="Précisions (horaire, résa, lien…)" />
-            </div>
-            <div class="barcode" aria-hidden="true"></div>
-          </div>
-        </article>
-      </div>
+<!-- CHAPITRE V — LES BILLETS (hydratés depuis Supabase iceland_trip_config après auth) -->
+<section id="flights-section" class="chapter" data-mood="vols">
+  <div class="wrap">
+    <div class="chap-head reveal">
+      <span class="chap-num" aria-hidden="true">V</span>
+      <p class="chap-kicker">Chapitre V</p>
+      <h2 class="chap-title">Les billets</h2>
     </div>
-  </section>
+
+    <div class="passes">
+      <!-- Vol Aller -->
+      <article class="pass reveal">
+        <div class="pass-main">
+          <div class="pass-top">
+            <span class="pass-air"><i data-lucide="plane-takeoff"></i> <span id="fl-out-no">Vol Aller</span></span>
+            <span class="pass-date" id="fl-out-date">—</span>
+          </div>
+          <div class="pass-route">
+            <div class="pass-city"><b id="fl-out-from-code">---</b><span id="fl-out-from-city">Départ</span></div>
+            <div class="pass-path" aria-hidden="true"><i></i><svg viewBox="0 0 24 24" fill="currentColor"><path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/></svg></div>
+            <div class="pass-city r"><b id="fl-out-to-code">---</b><span id="fl-out-to-city">Arrivée</span></div>
+          </div>
+          <div class="pass-times">
+            <div><small>Départ</small><strong id="fl-out-dep-time">--:--</strong><span id="fl-out-from-detail">—</span></div>
+            <div class="r"><small>Arrivée</small><strong class="acc" id="fl-out-arr-time">--:--</strong><span id="fl-out-to-detail">—</span></div>
+          </div>
+          <div class="pass-pax"><small>Passagers</small><b id="fl-out-pax">—</b></div>
+        </div>
+        <div class="pass-stub">
+          <div class="stub-row"><span>Dépose-bagages ouvre</span><strong id="fl-out-bag-open">—</strong></div>
+          <div class="stub-row"><span>Dépose-bagages ferme</span><strong class="warn" id="fl-out-bag-close">—</strong></div>
+          <div class="stub-row"><span>Fin enregistrement</span><em id="fl-out-checkin-end">—</em></div>
+          <div class="transport">
+            <label for="tr-arrival-mode"><i data-lucide="route"></i> Au départ de l'aéroport</label>
+            <select id="tr-arrival-mode" data-transport-id="arrival">
+              <option value="">Choisir…</option>
+              <option value="car">Voiture de location</option>
+              <option value="flybus">Bus Flybus / Airport Direct</option>
+              <option value="taxi">Taxi / VTC</option>
+              <option value="shuttle">Navette de l'hôtel</option>
+              <option value="walk">À pied</option>
+              <option value="other">Autre</option>
+            </select>
+            <input type="text" id="tr-arrival-notes" data-transport-id="arrival" placeholder="Précisions (horaire, résa, lien…)" />
+          </div>
+          <div class="barcode" aria-hidden="true"></div>
+        </div>
+      </article>
+
+      <!-- Vol Retour -->
+      <article class="pass pass-return reveal d1">
+        <div class="pass-main">
+          <div class="pass-top">
+            <span class="pass-air"><i data-lucide="plane-landing"></i> <span id="fl-ret-no">Vol Retour</span></span>
+            <span class="pass-date" id="fl-ret-date">—</span>
+          </div>
+          <div class="pass-route">
+            <div class="pass-city"><b id="fl-ret-from-code">---</b><span id="fl-ret-from-city">Départ</span></div>
+            <div class="pass-path" aria-hidden="true"><i></i><svg viewBox="0 0 24 24" fill="currentColor"><path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/></svg></div>
+            <div class="pass-city r"><b id="fl-ret-to-code">---</b><span id="fl-ret-to-city">Arrivée</span></div>
+          </div>
+          <div class="pass-times">
+            <div><small>Départ</small><strong id="fl-ret-dep-time">--:--</strong><span id="fl-ret-from-detail">—</span></div>
+            <div class="r"><small>Arrivée</small><strong class="acc" id="fl-ret-arr-time">--:--</strong><span id="fl-ret-to-detail">—</span></div>
+          </div>
+          <div class="pass-pax"><small>Passagers</small><b id="fl-ret-pax">—</b></div>
+        </div>
+        <div class="pass-stub">
+          <div class="stub-row"><span>Dépose-bagages ouvre</span><strong id="fl-ret-bag-open">—</strong></div>
+          <div class="stub-row"><span>Dépose-bagages ferme</span><strong class="warn" id="fl-ret-bag-close">—</strong></div>
+          <div class="stub-row"><span>Restitution 4x4</span><strong class="ok" id="fl-ret-car-note">—</strong></div>
+          <div class="transport">
+            <label for="tr-departure-mode"><i data-lucide="route"></i> Pour rejoindre l'aéroport</label>
+            <select id="tr-departure-mode" data-transport-id="departure">
+              <option value="">Choisir…</option>
+              <option value="car">Voiture de location</option>
+              <option value="flybus">Bus Flybus / Airport Direct</option>
+              <option value="taxi">Taxi / VTC</option>
+              <option value="shuttle">Navette de l'hôtel</option>
+              <option value="walk">À pied</option>
+              <option value="other">Autre</option>
+            </select>
+            <input type="text" id="tr-departure-notes" data-transport-id="departure" placeholder="Précisions (horaire, résa, lien…)" />
+          </div>
+          <div class="barcode" aria-hidden="true"></div>
+        </div>
+      </article>
+    </div>
+  </div>
+</section>

@@ -1,250 +1,273 @@
 // =========================================================================
-// HÉBERGEMENTS PAR NUITÉE
+// HÉBERGEMENTS PAR NUITÉE (liés au Budget, au Programme & au Coffre-fort)
 // =========================================================================
-const BLANK_LODGINGS = [
-  { night: 1, date: "Mardi 26 Janvier", name: "", location: "Zone Selfoss", checkin: "Dès 15h00", address: "", phone: "", notes: "Arrivée après Raufarhólshellir et courses Bónus", booking_url: "" },
-  { night: 2, date: "Mercredi 27 Janvier", name: "", location: "Zone Vík í Mýrdal", checkin: "Dès 16h00", address: "", phone: "", notes: "Proche des falaises de Reynisfjara et Dyrhólaey", booking_url: "" },
-  { night: 3, date: "Jeudi 28 Janvier", name: "", location: "Zone Skaftafell / Hof", checkin: "Dès 16h00", address: "", phone: "", notes: "Au pied du parc national et de Svartifoss", booking_url: "" },
-  { night: 4, date: "Vendredi 29 Janvier", name: "", location: "Zone Jökulsárlón / Glaciers", checkin: "Dès 16h00", address: "", phone: "", notes: "Dormir sur place : permet d'être à 10 min de la grotte samedi matin sans rouler", booking_url: "" },
-  { night: 5, date: "Samedi 30 Janvier", name: "", location: "Zone Hella / Repli Ouest", checkin: "Dès 17h00", address: "", phone: "", notes: "Repli Ouest après la grotte de glace", booking_url: "" },
-  { night: 6, date: "Dimanche 31 Janvier", name: "", location: "Zone Flúðir / Cercle d'Or", checkin: "Dès 16h00", address: "", phone: "", notes: "Après les bains chauds de Secret Lagoon", booking_url: "" },
-  { night: 7, date: "Lundi 01 Février", name: "", location: "Zone Aéroport Keflavík", checkin: "Dès 15h00", address: "", phone: "", notes: "4x4 rendu à 19h00. Nuit à pied/navette de l'aéroport pour dépose-bagages à 06h30", booking_url: "" }
-];
+(function () {
+  'use strict';
 
-const NIGHT_STEP_IDS = new Set(["j1-5", "j2-6", "j3-5", "j4-4", "j5-3", "j6-5", "j7-5"]);
+  var LODGINGS_KEY = "iceland_lodgings_data_v11";
+  var BLANK_LODGINGS = [
+    { night: 1, date: "Mardi 26 Janvier", name: "", location: "Zone Selfoss", checkin: "Dès 15h00", address: "", phone: "", notes: "", booking_url: "" },
+    { night: 2, date: "Mercredi 27 Janvier", name: "", location: "Zone Vík í Mýrdal", checkin: "Dès 16h00", address: "", phone: "", notes: "", booking_url: "" },
+    { night: 3, date: "Jeudi 28 Janvier", name: "", location: "Zone Skaftafell / Hof", checkin: "Dès 16h00", address: "", phone: "", notes: "", booking_url: "" },
+    { night: 4, date: "Vendredi 29 Janvier", name: "", location: "Zone Jökulsárlón / Glaciers", checkin: "Dès 16h00", address: "", phone: "", notes: "", booking_url: "" },
+    { night: 5, date: "Samedi 30 Janvier", name: "", location: "Zone Hella / Repli Ouest", checkin: "Dès 17h00", address: "", phone: "", notes: "", booking_url: "" },
+    { night: 6, date: "Dimanche 31 Janvier", name: "", location: "Zone Flúðir / Cercle d'Or", checkin: "Dès 16h00", address: "", phone: "", notes: "", booking_url: "" },
+    { night: 7, date: "Lundi 01 Février", name: "", location: "Zone Aéroport Keflavík", checkin: "Dès 15h00", address: "", phone: "", notes: "", booking_url: "" }
+  ];
 
-// Garantit toujours un tableau ordonné de 7 nuitées (1..7), même si la BDD ne contient que quelques nuits
-function normalizeLodgings(rawList) {
-  const byNight = new Map();
-  if (Array.isArray(rawList)) {
-    rawList.forEach((item, idx) => {
-      if (!item || typeof item !== "object") return;
-      const n = Number(item.night) || (idx + 1);
-      byNight.set(n, item);
+  var NIGHT_STEP_IDS = new Set(["j1-5", "j2-6", "j3-5", "j4-4", "j5-3", "j6-5", "j7-5"]);
+
+  function normalizeLodgings(rawList) {
+    var byNight = new Map();
+    if (Array.isArray(rawList)) {
+      rawList.forEach(function (item, idx) {
+        if (!item || typeof item !== 'object') return;
+        var n = Number(item.night) || (idx + 1);
+        byNight.set(n, item);
+      });
+    }
+    return BLANK_LODGINGS.map(function (base) {
+      var found = byNight.get(base.night) || {};
+      return {
+        night: base.night,
+        date: found.date || found.date_label || base.date,
+        name: found.name != null ? String(found.name) : base.name,
+        location: found.location ? String(found.location) : base.location,
+        checkin: found.checkin ? String(found.checkin) : base.checkin,
+        address: found.address != null ? String(found.address) : base.address,
+        phone: found.phone != null ? String(found.phone) : base.phone,
+        notes: found.notes != null ? String(found.notes) : base.notes,
+        booking_url: found.booking_url != null ? String(found.booking_url) : base.booking_url
+      };
     });
   }
-  return BLANK_LODGINGS.map((base) => {
-    const found = byNight.get(base.night) || {};
-    return {
-      night: base.night,
-      date: found.date || found.date_label || base.date,
-      name: found.name ?? base.name,
-      location: found.location ?? base.location,
-      checkin: found.checkin ?? base.checkin,
-      address: found.address ?? base.address,
-      phone: found.phone ?? base.phone,
-      notes: found.notes ?? base.notes,
-      booking_url: found.booking_url ?? base.booking_url ?? ""
-    };
-  });
-}
 
-function getLodgings() {
-  try {
-    const raw = JSON.parse(localStorage.getItem("iceland_lodgings_data_v11") || "[]");
+  function getLodgings() {
+    var raw = window.safeJsonGet(LODGINGS_KEY, []);
     return normalizeLodgings(raw);
-  } catch (e) {
-    return normalizeLodgings([]);
   }
-}
 
-function getLodgingByNight(nightNum) {
-  const n = Number(nightNum);
-  if (!n || n < 1 || n > BLANK_LODGINGS.length) return null;
-  return getLodgings()[n - 1] || null;
-}
+  function getLodgingByNight(nightNum) {
+    var n = Number(nightNum);
+    if (!Number.isInteger(n) || n < 1 || n > BLANK_LODGINGS.length) return null;
+    return getLodgings()[n - 1] || null;
+  }
 
-function getLodgingForDateKey(dateKey) {
-  if (!dateKey || typeof DAYS_CONFIG === "undefined") return null;
-  const idx = DAYS_CONFIG.findIndex(d => d.key === dateKey);
-  if (idx < 0) return null;
-  return getLodgings()[idx] || null;
-}
+  function getLodgingForDateKey(dateKey) {
+    if (!dateKey || typeof window.DAYS_CONFIG === 'undefined') return null;
+    var idx = window.DAYS_CONFIG.findIndex(function (d) { return d.key === dateKey; });
+    if (idx < 0) return null;
+    return getLodgings()[idx] || null;
+  }
 
-function isNightStep(step) {
-  if (!step) return false;
-  return NIGHT_STEP_IDS.has(step.id) || /^nuit[ée]e\b/i.test((step.name || "").trim());
-}
+  // Strictement basé sur NIGHT_STEP_IDS (aucun faux positif par regex)
+  function isNightStep(step) {
+    return Boolean(step && NIGHT_STEP_IDS.has(step.id));
+  }
 
-function getStepDisplayName(step) {
-  if (!step) return "";
-  if (isNightStep(step)) {
-    const lodging = getLodgingForDateKey(step.dateKey);
-    if (lodging && lodging.name && lodging.name.trim()) {
-      return `Nuitée : ${lodging.name.trim()}`;
+  function getStepDisplayName(step) {
+    if (!step) return '';
+    if (isNightStep(step)) {
+      var lodging = getLodgingForDateKey(step.dateKey);
+      if (lodging && lodging.name && lodging.name.trim()) {
+        return 'Nuitée : ' + lodging.name.trim();
+      }
     }
+    return step.name || '';
   }
-  return step.name || "";
-}
 
-function getStepDisplayZone(step) {
-  if (!step || !isNightStep(step)) return "";
-  const lodging = getLodgingForDateKey(step.dateKey);
-  return lodging && lodging.location ? lodging.location.trim() : "";
-}
+  function getStepDisplayZone(step) {
+    if (!step || !isNightStep(step)) return '';
+    var lodging = getLodgingForDateKey(step.dateKey);
+    return lodging && lodging.location ? lodging.location.trim() : '';
+  }
 
-function refreshLinkedLodgingViews() {
-  if (typeof renderPlacesList === "function") renderPlacesList();
-  if (typeof recalculateMap === "function") recalculateMap();
-  if (typeof renderBudget === "function") renderBudget();
-}
+  function refreshLinkedLodgingViews(includeMap) {
+    if (typeof window.renderPlacesList === 'function') window.renderPlacesList();
+    if (includeMap && typeof window.recalculateMap === 'function') window.recalculateMap();
+    if (typeof window.renderBudget === 'function') window.renderBudget();
+  }
 
-// N'accepte que http(s) pour éviter les liens javascript:
-function bookingHref(raw) {
-  let v = (raw || '').trim();
-  if (!v) return '';
-  if (!/^https?:\/\//i.test(v)) v = 'https://' + v;
-  try { const u = new URL(v); return /^https?:$/.test(u.protocol) ? escapeHtml(u.href) : ''; } catch (e) { return ''; }
-}
+  function renderLodgings() {
+    var container = document.getElementById('lodging-cards-container');
+    if (!container) return;
+    var lodgings = getLodgings();
 
-function renderLodgings() {
-  const lodgings = getLodgings();
-  const container = document.getElementById("lodging-cards-container");
-  if (!container) return;
-  container.innerHTML = lodgings.map((l, index) => {
-    const isFilled = l.name && l.name.trim() !== "";
-    const dayColor = DAYS_CONFIG[index] ? DAYS_CONFIG[index].color : '#38bdf8';
-    return `
-      <article class="night ${isFilled ? 'filled' : 'empty'}" style="--dc:${dayColor}">
-        <div class="night-sky" aria-hidden="true">
-          <span class="moon"></span>
-          <i style="left:14%;top:30%"></i><i style="left:34%;top:58%"></i><i style="left:62%;top:22%"></i><i style="left:82%;top:52%"></i><i style="left:48%;top:12%"></i>
-          <svg class="ridge" viewBox="0 0 300 50" preserveAspectRatio="none"><path d="M0 50V30l30-14 28 16 40-26 36 24 42-18 44 26 36-18 44 20v34z"/></svg>
-        </div>
-        <div class="night-body">
-          <div class="night-top">
-            <span class="night-no">Nuit <b>${index + 1}</b></span>
-            <span class="night-date">${escapeHtml(l.date)}</span>
-          </div>
+    container.innerHTML = lodgings.map(function (l, index) {
+      var isFilled = Boolean(l.name && l.name.trim() !== '');
+      var href = window.safeHttpUrl ? window.safeHttpUrl(l.booking_url) : '';
+      var tel = window.safePhoneHref ? window.safePhoneHref(l.phone) : '';
+      var vaultDocs = (typeof window.getVaultDocsForNight === 'function') ? window.getVaultDocsForNight(l.night) : [];
+      var vaultBtns = vaultDocs.map(function (d) {
+        return '<button type="button" class="btn-ghost sm night-vault-link" data-open-vault-doc="' + window.escapeHtml(d.id) + '">🔒 PDF Coffre : ' + window.escapeHtml(d.title) + '</button>';
+      }).join('');
 
-          <h3 class="night-name ${isFilled ? '' : 'blank'}">
-            ${isFilled ? escapeHtml(l.name) : 'Aucun hébergement renseigné'}
-          </h3>
-          <p class="night-loc">
-            <i data-lucide="map-pin"></i> ${escapeHtml(l.location) || 'Localisation à préciser'}
-          </p>
+      return (
+        '<article class="night ' + (isFilled ? 'filled' : 'empty') + '" data-dc-idx="' + index + '">' +
+          '<div class="night-sky" aria-hidden="true">' +
+            '<span class="moon"></span>' +
+            '<i class="ns1"></i><i class="ns2"></i><i class="ns3"></i><i class="ns4"></i><i class="ns5"></i>' +
+            '<svg class="ridge" viewBox="0 0 300 50" preserveAspectRatio="none"><path d="M0 50V30l30-14 28 16 40-26 36 24 42-18 44 26 36-18 44 20v34z"/></svg>' +
+          '</div>' +
+          '<div class="night-body">' +
+            '<div class="night-top">' +
+              '<span class="night-no">Nuit <b>' + (index + 1) + '</b></span>' +
+              '<span class="night-date">' + window.escapeHtml(l.date) + '</span>' +
+            '</div>' +
+            '<h3 class="night-name ' + (isFilled ? '' : 'blank') + '">' +
+              (isFilled ? window.escapeHtml(l.name) : 'Aucun hébergement renseigné') +
+            '</h3>' +
+            '<p class="night-loc">' +
+              '<i data-lucide="map-pin"></i> ' + (window.escapeHtml(l.location) || 'Localisation à préciser') +
+            '</p>' +
+            '<dl class="night-info">' +
+              '<div><dt>Arrivée</dt><dd>' + (window.escapeHtml(l.checkin) || '—') + '</dd></div>' +
+              '<div><dt>Contact</dt><dd>' + (tel ? '<a href="' + window.escapeHtml(tel) + '">' + window.escapeHtml(l.phone) + '</a>' : '—') + '</dd></div>' +
+              '<div class="key"><dt>Accès / Boîte à clés</dt><dd class="' + (l.notes ? 'note' : 'none') + '">' + (window.escapeHtml(l.notes) || 'Aucune consigne saisie') + '</dd></div>' +
+            '</dl>' +
+            '<div class="night-actions">' +
+              (href ? '<a href="' + window.escapeHtml(href) + '" target="_blank" rel="noopener noreferrer" class="btn-ghost sm"><i data-lucide="ticket"></i> Réservation</a>' : '') +
+              (isFilled && (l.address || l.location)
+                ? '<a href="https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(l.address || l.location) + '" target="_blank" rel="noopener noreferrer" class="btn-aurora sm">📍 Naviguer</a>'
+                : '<button type="button" data-open-lodging="' + index + '" class="btn-ghost dashed sm">+ Ajouter les coordonnées</button>') +
+              '<button type="button" data-open-lodging="' + index + '" class="btn-quiet">' +
+                '<i data-lucide="' + (isFilled ? 'edit-3' : 'plus-circle') + '"></i> ' + (isFilled ? 'Modifier' : 'Renseigner') +
+              '</button>' +
+            '</div>' +
+            vaultBtns +
+          '</div>' +
+        '</article>'
+      );
+    }).join('');
+    if (window.refreshIcons) window.refreshIcons(container);
+  }
 
-          <dl class="night-info">
-            <div><dt>Arrivée</dt><dd>${escapeHtml(l.checkin) || '—'}</dd></div>
-            <div><dt>Contact</dt><dd>${l.phone ? `<a href="tel:${encodeURIComponent(l.phone)}">${escapeHtml(l.phone)}</a>` : '—'}</dd></div>
-            <div class="key"><dt>Accès / Boîte à clés</dt><dd class="${l.notes ? 'note' : 'none'}">${escapeHtml(l.notes) || 'Aucune consigne saisie'}</dd></div>
-          </dl>
+  function openLodgingModal(index) {
+    var lodgings = getLodgings();
+    var l = lodgings[index];
+    if (!l) return;
+    var set = function (id, val) { var el = document.getElementById(id); if (el) el.value = val || ''; };
+    set('editLodgingIndex', String(index));
+    var ttl = document.getElementById('modalLodgingTitle');
+    if (ttl) ttl.textContent = l.date + ' — ' + l.location;
+    set('editLodgingName', l.name);
+    set('editLodgingLocation', l.location);
+    set('editLodgingCheckin', l.checkin);
+    set('editLodgingAddress', l.address);
+    set('editLodgingPhone', l.phone);
+    set('editLodgingNotes', l.notes);
+    set('editLodgingUrl', l.booking_url);
+    if (window.openModalEl) window.openModalEl('lodgingModal');
+  }
 
-          <div class="night-actions">
-            ${bookingHref(l.booking_url) ? `<a href="${bookingHref(l.booking_url)}" target="_blank" rel="noopener noreferrer" class="btn-ghost sm"><i data-lucide="ticket"></i> Ma réservation</a>` : ''}
-            ${isFilled && (l.address || l.location) ? `
-              <a href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(l.address || l.location)}" target="_blank" rel="noopener" class="btn-aurora sm">
-                📍 Naviguer ➔
-              </a>
-            ` : `
-              <button onclick="openLodgingModal(${index})" class="btn-ghost dashed">+ Ajouter les coordonnées</button>
-            `}
-            <button onclick="openLodgingModal(${index})" class="btn-quiet">
-              <i data-lucide="${isFilled ? 'edit-3' : 'plus-circle'}"></i> ${isFilled ? 'Modifier' : 'Renseigner'}
-            </button>
-          </div>
-        </div>
-      </article>
-    `;
-  }).join('');
-  if (window.lucide) lucide.createIcons();
-}
+  function closeLodgingModal() {
+    if (window.closeModalEl) window.closeModalEl('lodgingModal');
+  }
 
-function openLodgingModal(index) {
-  const lodgings = getLodgings();
-  const l = lodgings[index];
-  if (!l) return;
-  document.getElementById('editLodgingIndex').value = index;
-  document.getElementById('modalLodgingTitle').innerText = `${l.date} — ${l.location}`;
-  document.getElementById('editLodgingName').value = l.name || '';
-  document.getElementById('editLodgingLocation').value = l.location || '';
-  document.getElementById('editLodgingCheckin').value = l.checkin || '';
-  document.getElementById('editLodgingAddress').value = l.address || '';
-  document.getElementById('editLodgingPhone').value = l.phone || '';
-  document.getElementById('editLodgingNotes').value = l.notes || '';
-  document.getElementById('editLodgingUrl').value = l.booking_url || '';
-  document.getElementById('lodgingModal').classList.remove('hidden');
-}
+  function saveLodgingData(e) {
+    if (e && e.preventDefault) e.preventDefault();
+    var index = parseInt(document.getElementById('editLodgingIndex')?.value || '', 10);
+    if (isNaN(index) || index < 0 || index >= BLANK_LODGINGS.length) return;
 
-function closeLodgingModal() {
-  document.getElementById('lodgingModal').classList.add('hidden');
-}
-
-async function saveLodgingData() {
-  const index = parseInt(document.getElementById('editLodgingIndex').value, 10);
-  if (isNaN(index) || index < 0 || index >= BLANK_LODGINGS.length) return;
-
-  const lodgings = getLodgings();
-  const updated = {
-    ...lodgings[index],
-    night: index + 1,
-    name: document.getElementById('editLodgingName').value.trim(),
-    location: document.getElementById('editLodgingLocation').value.trim(),
-    checkin: document.getElementById('editLodgingCheckin').value.trim(),
-    address: document.getElementById('editLodgingAddress').value.trim(),
-    phone: document.getElementById('editLodgingPhone').value.trim(),
-    notes: document.getElementById('editLodgingNotes').value.trim(),
-    booking_url: document.getElementById('editLodgingUrl').value.trim()
-  };
-  lodgings[index] = updated;
-
-  // Mise à jour immédiate de l'interface, du programme, de la carte et du budget
-  localStorage.setItem("iceland_lodgings_data_v11", JSON.stringify(lodgings));
-  closeLodgingModal();
-  renderLodgings();
-  refreshLinkedLodgingViews();
-  if (window.notifyLocalSync) window.notifyLocalSync('lodgings');
-  if (window.showToast) window.showToast(`<b>Nuit ${updated.night}</b> enregistrée ✓`);
-
-  if (supabaseClient && navigator.onLine) {
-    if (window.setSyncStatus) setSyncStatus(false, "Sync...");
-    const { error } = await supabaseClient.from('iceland_lodgings').upsert([{
-      night: updated.night,
-      date_label: updated.date,
-      name: updated.name,
-      location: updated.location,
-      checkin: updated.checkin,
-      address: updated.address,
-      phone: updated.phone,
-      notes: updated.notes,
-      booking_url: updated.booking_url,
-      updated_at: new Date().toISOString()
-    }]);
-    if (error) {
-      console.error("Erreur synchro Supabase nuitée :", error);
-      if (window.setSyncStatus) setSyncStatus(false, "Erreur sync");
-    } else {
-      if (window.setSyncStatus) setSyncStatus(true, "Synchronisé");
+    var rawUrl = (document.getElementById('editLodgingUrl')?.value || '').trim();
+    if (rawUrl && !window.safeHttpUrl(rawUrl)) {
+      alert('Lien de réservation invalide (utilisez https://...).');
+      return;
     }
-  }
-}
 
-async function clearAllLodgings() {
-  if (confirm("Voulez-vous réinitialiser toutes les fiches d'hébergement à blanc ?")) {
-    const clean = normalizeLodgings([]);
-    localStorage.setItem("iceland_lodgings_data_v11", JSON.stringify(clean));
+    var lodgings = getLodgings();
+    var prev = lodgings[index];
+    var updated = {
+      night: index + 1,
+      date: prev.date,
+      name: (document.getElementById('editLodgingName')?.value || '').trim(),
+      location: (document.getElementById('editLodgingLocation')?.value || '').trim() || BLANK_LODGINGS[index].location,
+      checkin: (document.getElementById('editLodgingCheckin')?.value || '').trim() || BLANK_LODGINGS[index].checkin,
+      address: (document.getElementById('editLodgingAddress')?.value || '').trim(),
+      phone: (document.getElementById('editLodgingPhone')?.value || '').trim(),
+      notes: (document.getElementById('editLodgingNotes')?.value || '').trim(),
+      booking_url: rawUrl ? window.safeHttpUrl(rawUrl) : ''
+    };
+    lodgings[index] = updated;
+    var mapRelevantChanged = (prev.name !== updated.name || prev.location !== updated.location);
+
+    window.safeJsonSet(LODGINGS_KEY, lodgings);
+    closeLodgingModal();
     renderLodgings();
-    refreshLinkedLodgingViews();
+    refreshLinkedLodgingViews(mapRelevantChanged);
     if (window.notifyLocalSync) window.notifyLocalSync('lodgings');
-
-    if (supabaseClient && navigator.onLine) {
-      if (window.setSyncStatus) setSyncStatus(false, "Sync...");
-      const { error } = await supabaseClient.from('iceland_lodgings').upsert(clean.map(l => ({
-        night: l.night,
-        date_label: l.date,
-        name: '',
-        location: l.location,
-        checkin: '',
-        address: '',
-        phone: '',
-        notes: '',
-        booking_url: '',
+    if (window.queueSyncOp) {
+      window.queueSyncOp('lodgings', 'upsert', updated.night, {
+        night: updated.night,
+        date_label: updated.date,
+        name: updated.name,
+        location: updated.location,
+        checkin: updated.checkin,
+        address: updated.address,
+        phone: updated.phone,
+        notes: updated.notes,
+        booking_url: updated.booking_url,
         updated_at: new Date().toISOString()
-      })));
-      if (!error && window.setSyncStatus) setSyncStatus(true, "Synchronisé");
+      });
+    }
+    if (window.showToast) window.showToast({ bold: 'Nuit ' + updated.night, text: 'enregistrée ✓' });
+  }
+
+  function clearAllLodgings() {
+    if (!confirm("Voulez-vous réinitialiser toutes les fiches d'hébergement à blanc ?")) return;
+    var clean = normalizeLodgings([]);
+    window.safeJsonSet(LODGINGS_KEY, clean);
+    renderLodgings();
+    refreshLinkedLodgingViews(true);
+    if (window.notifyLocalSync) window.notifyLocalSync('lodgings');
+    if (window.queueSyncOp) {
+      clean.forEach(function (l) {
+        window.queueSyncOp('lodgings', 'upsert', l.night, {
+          night: l.night,
+          date_label: l.date,
+          name: '',
+          location: l.location,
+          checkin: l.checkin, // cohérent avec les valeurs par défaut locales
+          address: '',
+          phone: '',
+          notes: '',
+          booking_url: '',
+          updated_at: new Date().toISOString()
+        });
+      });
     }
   }
-}
 
-renderLodgings();
-if (typeof renderBudget === "function") renderBudget();
+  function wire() {
+    document.getElementById('clearAllLodgingsBtn')?.addEventListener('click', clearAllLodgings);
+    document.getElementById('lodgingForm')?.addEventListener('submit', saveLodgingData);
+    document.getElementById('closeLodgingModalBtn')?.addEventListener('click', closeLodgingModal);
+    document.getElementById('cancelLodgingModalBtn')?.addEventListener('click', closeLodgingModal);
+    if (window.wireModal) window.wireModal('lodgingModal', closeLodgingModal);
+
+    var container = document.getElementById('lodging-cards-container');
+    if (container) {
+      container.addEventListener('click', function (e) {
+        var btn = e.target.closest('[data-open-lodging]');
+        if (btn) { openLodgingModal(Number(btn.dataset.openLodging)); return; }
+        var vBtn = e.target.closest('[data-open-vault-doc]');
+        if (vBtn && typeof window.openVaultDocFromOutside === 'function') {
+          window.openVaultDocFromOutside(vBtn.dataset.openVaultDoc);
+        }
+      });
+    }
+    renderLodgings();
+  }
+
+  window.normalizeLodgings = normalizeLodgings;
+  window.getLodgings = getLodgings;
+  window.getLodgingByNight = getLodgingByNight;
+  window.isNightStep = isNightStep;
+  window.getStepDisplayName = getStepDisplayName;
+  window.getStepDisplayZone = getStepDisplayZone;
+  window.refreshLinkedLodgingViews = refreshLinkedLodgingViews;
+  window.renderLodgings = renderLodgings;
+  window.openLodgingModal = openLodgingModal;
+  window.closeLodgingModal = closeLodgingModal;
+  wire();
+})();

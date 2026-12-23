@@ -1,37 +1,44 @@
-  <!-- CHAPITRE I — LE CIEL -->
-  <section id="weather-section" class="chapter" data-mood="ciel">
-    <div class="wrap">
-      <div class="chap-head reveal">
-        <span class="chap-num" aria-hidden="true">I</span>
-        <p class="chap-kicker">Chapitre I</p>
-        <h2 class="chap-title">La météo</h2>
-      </div>
-
-      <div class="sky-controls reveal">
-        <label class="select-pill">
-          <i data-lucide="map-pin"></i>
-          <select id="weatherLocationSelect" onchange="fetchWeather()" aria-label="Zone météo">
-            <option value="64.1466,-21.9426">Reykjavík / Ouest</option>
-            <option value="63.9335,-21.0014">Selfoss / Hella</option>
-            <option value="63.4186,-19.0062">Vík í Mýrdal (Sud)</option>
-            <option value="64.0483,-16.1795">Skaftafell / Jökulsárlón (Glaciers)</option>
-            <option value="64.3138,-20.3008">Geysir / Cercle d'Or</option>
-          </select>
-        </label>
-      </div>
-
-      <p id="weatherSummary" class="reveal"></p>
-
-      <div class="wx-rail-wrap">
-        <div id="weatherLoader" class="wx-loader" style="padding-left:16px">
-          <div class="wx-skel"></div><div class="wx-skel"></div><div class="wx-skel"></div><div class="wx-skel"></div>
-        </div>
-        <div id="weatherForecastGrid" class="hidden"></div>
-      </div>
-
-      <div class="wx-foot">
-        <span>💨 <b>Alerte vent</b> : au-delà de 50-60 km/h de rafales, prudence au volant du 4x4.</span>
-        <span>Source : Open-Meteo</span>
-      </div>
+<!-- CHAPITRE I — LA MÉTÉO -->
+<section id="weather-section" class="chapter" data-mood="ciel">
+  <div class="wrap">
+    <div class="chap-head reveal">
+      <span class="chap-num" aria-hidden="true">I</span>
+      <p class="chap-kicker">Chapitre I</p>
+      <h2 class="chap-title">La météo</h2>
     </div>
-  </section>
+
+    <div class="sky-controls reveal">
+      <label class="select-pill">
+        <i data-lucide="map-pin"></i>
+        <select id="weatherLocationSelect" aria-label="Zone météo">
+          <option value="64.1466,-21.9426">Reykjavík / Ouest</option>
+          <option value="63.9335,-21.0014">Selfoss / Hella</option>
+          <option value="63.4186,-19.0062">Vík í Mýrdal (Sud)</option>
+          <option value="64.0169,-16.9660">Skaftafell (Parc national)</option>
+          <option value="64.0483,-16.1795">Jökulsárlón (Lagune)</option>
+          <option value="64.3138,-20.3008">Geysir / Cercle d'Or</option>
+        </select>
+      </label>
+      <button type="button" id="weatherRetryBtn" class="btn-ghost sm">↻ Actualiser</button>
+    </div>
+
+    <p id="weatherSummary" class="reveal"></p>
+    <p id="weatherCacheNote" class="wx-cache-note hidden"></p>
+    <div id="weatherErrorBox" class="wx-error hidden" role="alert">
+      <span id="weatherErrorText">Impossible de charger la météo.</span>
+      <button type="button" id="weatherErrorRetry" class="btn-aurora sm">Réessayer</button>
+    </div>
+
+    <div class="wx-rail-wrap">
+      <div id="weatherLoader" class="wx-loader" aria-label="Chargement des prévisions">
+        <div class="wx-skel"></div><div class="wx-skel"></div><div class="wx-skel"></div><div class="wx-skel"></div>
+      </div>
+      <div id="weatherForecastGrid" class="hidden"></div>
+    </div>
+
+    <div class="wx-foot">
+      <span><strong>Alerte vent</strong> : au-delà de 50-60 km/h de rafales, prudence au volant du 4x4.</span>
+      <span>Source : Open-Meteo</span>
+    </div>
+  </div>
+</section>

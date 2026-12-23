@@ -1,0 +1,38 @@
+[build]
+  # Ne jamais publier supabase/ ou scripts/ en ligne : voir README_MIGRATION.md
+  # (soit placer les fichiers publics dans un sous-dossier dist/, soit supprimer supabase/
+  # du dépôt de déploiement après exécution du SQL dans Supabase).
+  publish = "."
+
+[[redirects]]
+  from = "/supabase/*"
+  to = "/index.html"
+  status = 404
+  force = true
+
+[[redirects]]
+  from = "/scripts/*"
+  to = "/index.html"
+  status = 404
+  force = true
+
+[[redirects]]
+  from = "/README_MIGRATION.md"
+  to = "/index.html"
+  status = 404
+  force = true
+
+[[headers]]
+  for = "/sw.js"
+  [headers.values]
+    Cache-Control = "no-cache, no-store, must-revalidate"
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Content-Type-Options = "nosniff"
+    X-Frame-Options = "DENY"
+    Referrer-Policy = "strict-origin-when-cross-origin"
+    X-Robots-Tag = "noindex, nofollow"
+    Strict-Transport-Security = "max-age=31536000; includeSubDomains; preload"
+    Permissions-Policy = "camera=(), microphone=(), geolocation=(self), payment=(), usb=()"

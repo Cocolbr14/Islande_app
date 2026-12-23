@@ -1,88 +1,111 @@
 // =========================================================================
-// MODULE MENUS
+// MODULE MENUS (safeJsonGet, optional chaining, modal accessible, outbox)
 // =========================================================================
-const DEFAULT_MEALS = {
-  "2027-01-26": {
-    lunch: { title: "Sandwichs sur le pouce", notes: "Achetés après le vol KEF / courses Selfoss" },
-    dinner: { title: "Pâtes réconfortantes au logement", notes: "Pâtes, sauce tomate, fromage râpé, Skyr" }
-  },
-  "2027-01-27": {
-    lunch: { title: "Pique-nique Skógafoss", notes: "Wraps thon/maïs ou sandwichs préparés le matin" },
-    dinner: { title: "Restaurant / Burgers à Vík", notes: "Smidjan Brugghus ou Black Crust Pizza" }
-  },
-  "2027-01-28": {
-    lunch: { title: "Encas chaud thermos / Fjaðrárgljúfur", notes: "Nouilles chaudes en thermos + barres d'énergie" },
-    dinner: { title: "Poêlée au logement (Skaftafell)", notes: "Riz, saumon poêlé, légumes croquants" }
-  },
-  "2027-01-29": {
-    lunch: { title: "Soupe chaude au Café Jökulsárlón", notes: "Soupe de homard / sandwich agneau face aux icebergs" },
-    dinner: { title: "Dîner au chaud face aux glaciers", notes: "Plat mijoté chaud / pâtes carbonara maison" }
-  },
-  "2027-01-30": {
-    lunch: { title: "Hot-dogs islandais (Pylsur)", notes: "Pris en station N1 après la grotte de glace" },
-    dinner: { title: "Dîner d'anniversaire festif à Hella 🎂", notes: "Restaurant local ou bon repas spécial cottage" }
-  },
-  "2027-01-31": {
-    lunch: { title: "Déjeuner Geysir Center", notes: "Buffet chaud ou soupe traditionnelle islandaise" },
-    dinner: { title: "Dîner après les bains chauds Secret Lagoon", notes: "Friðheimar (soupe de tomates) ou cuisine logement" }
-  },
-  "2027-02-01": {
-    lunch: { title: "Déjeuner street-food à Reykjavík", notes: "Célèbres hot-dogs Bæjarins Beztu ou resto du port" },
-    dinner: { title: "Dernier dîner à l'aéroport Keflavík", notes: "Resto à Keflavík après avoir rendu le SUV 4x4" }
-  }
-};
+(function () {
+  'use strict';
 
-function getMeals() {
-  return JSON.parse(localStorage.getItem("iceland_meals_data_v1") || JSON.stringify(DEFAULT_MEALS));
-}
-
-function openMealModal(dateKey) {
-  const meals = getMeals();
-  const m = meals[dateKey] || { lunch: { title: "", notes: "" }, dinner: { title: "", notes: "" } };
-  const cfg = DAYS_CONFIG.find(d => d.key === dateKey);
-
-  document.getElementById("editMealDateKey").value = dateKey;
-  document.getElementById("modalMealTitle").innerText = `Menus : ${cfg ? cfg.fullLabel : dateKey}`;
-  document.getElementById("editLunchTitle").value = m.lunch ? m.lunch.title : "";
-  document.getElementById("editLunchNotes").value = m.lunch ? m.lunch.notes : "";
-  document.getElementById("editDinnerTitle").value = m.dinner ? m.dinner.title : "";
-  document.getElementById("editDinnerNotes").value = m.dinner ? m.dinner.notes : "";
-
-  document.getElementById("mealModal").classList.remove("hidden");
-}
-
-function closeMealModal() {
-  document.getElementById("mealModal").classList.add("hidden");
-}
-
-async function saveMealData() {
-  const dateKey = document.getElementById("editMealDateKey").value;
-  const meals = getMeals();
-  const cfg = DAYS_CONFIG.find(d => d.key === dateKey);
-
-  const lunchTitle = document.getElementById("editLunchTitle").value.trim();
-  const lunchNotes = document.getElementById("editLunchNotes").value.trim();
-  const dinnerTitle = document.getElementById("editDinnerTitle").value.trim();
-  const dinnerNotes = document.getElementById("editDinnerNotes").value.trim();
-
-  meals[dateKey] = {
-    lunch: { title: lunchTitle, notes: lunchNotes },
-    dinner: { title: dinnerTitle, notes: dinnerNotes }
+  var MEALS_KEY = "iceland_meals_data_v1";
+  var DEFAULT_MEALS = {
+    "2027-01-26": {
+      lunch: { title: "Sandwichs sur le pouce", notes: "Courses Selfoss après arrivée" },
+      dinner: { title: "Pâtes au logement", notes: "Pâtes, sauce tomate, fromage râpé" }
+    },
+    "2027-01-27": {
+      lunch: { title: "Pique-nique Skógafoss", notes: "Wraps ou sandwichs préparés le matin" },
+      dinner: { title: "Restaurant / Burgers à Vík", notes: "Smidjan Brugghus ou Black Crust Pizza" }
+    },
+    "2027-01-28": {
+      lunch: { title: "Encas chaud thermos / Fjaðrárgljúfur", notes: "Nouilles chaudes + barres" },
+      dinner: { title: "Poêlée au logement (Skaftafell)", notes: "Riz, poisson, légumes" }
+    },
+    "2027-01-29": {
+      lunch: { title: "Soupe chaude à Jökulsárlón", notes: "Café face à la lagune" },
+      dinner: { title: "Dîner chaud près des glaciers", notes: "Plat mijoté ou pâtes" }
+    },
+    "2027-01-30": {
+      lunch: { title: "Hot-dogs islandais (Pylsur)", notes: "Station N1 après la grotte" },
+      dinner: { title: "Dîner spécial à Hella", notes: "Restaurant local ou repas au logement" }
+    },
+    "2027-01-31": {
+      lunch: { title: "Déjeuner Geysir Center", notes: "Buffet ou soupe islandaise" },
+      dinner: { title: "Dîner après Secret Lagoon", notes: "Friðheimar ou cuisine logement" }
+    },
+    "2027-02-01": {
+      lunch: { title: "Street-food à Reykjavík", notes: "Bæjarins Beztu ou port" },
+      dinner: { title: "Dernier dîner près de KEF", notes: "Après restitution du véhicule" }
+    }
   };
 
-  localStorage.setItem("iceland_meals_data_v1", JSON.stringify(meals));
-  closeMealModal();
-  renderPlacesList();
-
-  if (supabaseClient && navigator.onLine) {
-    await supabaseClient.from('iceland_meals').upsert([{
-      date_key: dateKey,
-      date_label: cfg ? cfg.fullLabel : dateKey,
-      lunch_title: lunchTitle,
-      lunch_notes: lunchNotes,
-      dinner_title: dinnerTitle,
-      dinner_notes: dinnerNotes,
-      updated_at: new Date()
-    }]);
+  function getMeals() {
+    var raw = window.safeJsonGet(MEALS_KEY, null);
+    if (raw && typeof raw === 'object' && !Array.isArray(raw)) return raw;
+    return JSON.parse(JSON.stringify(DEFAULT_MEALS));
   }
-}
+
+  function openMealModal(dateKey) {
+    var meals = getMeals();
+    var m = (meals[dateKey] && typeof meals[dateKey] === 'object') ? meals[dateKey] : {};
+    var cfg = (typeof window.DAYS_CONFIG !== 'undefined') ? window.DAYS_CONFIG.find(function (d) { return d.key === dateKey; }) : null;
+
+    var dk = document.getElementById('editMealDateKey');
+    var ttl = document.getElementById('modalMealTitle');
+    if (dk) dk.value = dateKey;
+    if (ttl) ttl.textContent = 'Menus : ' + (cfg ? cfg.fullLabel : dateKey);
+    var set = function (id, val) { var el = document.getElementById(id); if (el) el.value = val || ''; };
+    set('editLunchTitle', m.lunch && m.lunch.title);
+    set('editLunchNotes', m.lunch && m.lunch.notes);
+    set('editDinnerTitle', m.dinner && m.dinner.title);
+    set('editDinnerNotes', m.dinner && m.dinner.notes);
+
+    if (window.openModalEl) window.openModalEl('mealModal');
+  }
+
+  function closeMealModal() {
+    if (window.closeModalEl) window.closeModalEl('mealModal');
+  }
+
+  function saveMealData(e) {
+    if (e && e.preventDefault) e.preventDefault();
+    var dateKey = document.getElementById('editMealDateKey')?.value;
+    if (!dateKey) return;
+    var meals = getMeals();
+    var cfg = (typeof window.DAYS_CONFIG !== 'undefined') ? window.DAYS_CONFIG.find(function (d) { return d.key === dateKey; }) : null;
+
+    var lunchTitle = (document.getElementById('editLunchTitle')?.value || '').trim();
+    var lunchNotes = (document.getElementById('editLunchNotes')?.value || '').trim();
+    var dinnerTitle = (document.getElementById('editDinnerTitle')?.value || '').trim();
+    var dinnerNotes = (document.getElementById('editDinnerNotes')?.value || '').trim();
+
+    meals[dateKey] = {
+      lunch: { title: lunchTitle, notes: lunchNotes },
+      dinner: { title: dinnerTitle, notes: dinnerNotes }
+    };
+
+    window.safeJsonSet(MEALS_KEY, meals);
+    closeMealModal();
+    if (typeof window.renderPlacesList === 'function') window.renderPlacesList();
+    if (window.notifyLocalSync) window.notifyLocalSync('meals');
+    if (window.queueSyncOp) {
+      window.queueSyncOp('meals', 'upsert', dateKey, {
+        date_key: dateKey,
+        date_label: cfg ? cfg.fullLabel : dateKey,
+        lunch_title: lunchTitle,
+        lunch_notes: lunchNotes,
+        dinner_title: dinnerTitle,
+        dinner_notes: dinnerNotes,
+        updated_at: new Date().toISOString()
+      });
+    }
+    if (window.showToast) window.showToast('Menu enregistré ✓');
+  }
+
+  document.getElementById('mealForm')?.addEventListener('submit', saveMealData);
+  document.getElementById('closeMealModalBtn')?.addEventListener('click', closeMealModal);
+  document.getElementById('cancelMealModalBtn')?.addEventListener('click', closeMealModal);
+  if (window.wireModal) window.wireModal('mealModal', closeMealModal);
+
+  window.getMeals = getMeals;
+  window.openMealModal = openMealModal;
+  window.closeMealModal = closeMealModal;
+  window.saveMealData = saveMealData;
+})();

@@ -1,0 +1,10 @@
+# Données & scripts privés (ne pas envoyer sur GitHub)
+supabase/
+*.ivault
+*.zip
+.env
+.env.*
+# Fichiers système
+.DS_Store
+Thumbs.db
+*~

@@ -1,0 +1,129 @@
+<!-- ÉCRAN DE VERROUILLAGE (Couche A : Supabase Auth / Couche B : PIN + Biométrie) -->
+<section id="lockScreen" role="dialog" aria-modal="true" aria-labelledby="lockHeading">
+  <div class="lock-card">
+    <div class="lock-head">
+      <div class="lock-badge" aria-hidden="true"><i data-lucide="shield-check"></i></div>
+      <h1 id="lockHeading">Islande 2027</h1>
+      <p id="lockSubtitle">Vérification de la session…</p>
+      <span id="lockUserEmail" class="lock-user-chip hidden"></span>
+    </div>
+
+    <div id="lockMessage" class="lock-msg hidden" role="alert"></div>
+
+    <!-- État 1 : Connexion Supabase Auth -->
+    <form id="authLoginForm" class="lock-panel hidden" novalidate>
+      <div class="fld">
+        <label for="authEmail">Adresse e-mail</label>
+        <input type="email" id="authEmail" autocomplete="username" placeholder="nom@exemple.fr" required />
+      </div>
+      <div class="fld">
+        <label for="authPassword">Mot de passe</label>
+        <input type="password" id="authPassword" autocomplete="current-password" placeholder="••••••••" required />
+      </div>
+      <button type="submit" id="authLoginBtn" class="btn-aurora w-full">Se connecter</button>
+      <p class="lock-note">
+        Accès privé réservé aux 2 voyageurs autorisés (inscriptions publiques désactivées).
+        Toutes les données restent protégées côté serveur par Supabase Auth &amp; RLS.
+      </p>
+    </form>
+
+    <!-- État 2 : Compte non autorisé -->
+    <div id="authUnauthorizedPanel" class="lock-panel hidden">
+      <p class="lock-msg">Ce compte n'est pas inscrit dans <strong>trip_members</strong>. Contactez le propriétaire du projet Supabase.</p>
+      <button type="button" id="authUnauthSignOut" class="btn-ghost w-full">Changer de compte</button>
+    </div>
+
+    <!-- État 3 : Configuration du code PIN local -->
+    <div id="pinSetupPanel" class="lock-panel hidden">
+      <div class="lock-len-row" role="group" aria-label="Longueur du code PIN">
+        <button type="button" class="seg-btn on" data-pin-len="4">4 chiffres</button>
+        <button type="button" class="seg-btn" data-pin-len="6">6 chiffres</button>
+      </div>
+      <div id="pinSetupDots" class="pin-dots" aria-label="Saisie du code PIN"></div>
+      <div id="pinSetupPad" class="pin-pad" aria-label="Pavé numérique"></div>
+      <p class="lock-note">
+        Le code PIN est haché localement (PBKDF2-SHA256) et sert au <strong>déverrouillage rapide d'un appareil déjà connecté</strong>.
+        La sécurité serveur repose sur votre session Supabase Auth et le chiffrement du coffre-fort.
+      </p>
+      <div class="lock-links">
+        <button type="button" id="pinSetupSkipBtn" class="lock-link">Configurer plus tard</button>
+        <button type="button" id="pinSetupSignOutBtn" class="lock-link danger">Déconnexion</button>
+      </div>
+    </div>
+
+    <!-- État 4 : Déverrouillage rapide PIN / Biométrie -->
+    <div id="pinUnlockPanel" class="lock-panel hidden">
+      <div id="pinUnlockDots" class="pin-dots" aria-label="Saisie du code PIN"></div>
+      <div id="pinUnlockPad" class="pin-pad" aria-label="Pavé numérique"></div>
+      <button type="button" id="pinBioBtn" class="btn-ghost w-full hidden">
+        <i data-lucide="fingerprint"></i> Déverrouiller avec biométrie
+      </button>
+      <div class="lock-links">
+        <button type="button" id="pinForgotBtn" class="lock-link">PIN oublié ? Reconnexion e-mail</button>
+        <button type="button" id="pinLogoutBtn" class="lock-link danger">Déconnexion</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Modale réglages sécurité (ouverte via le bouton cadenas dans l'en-tête) -->
+<div id="securityModal" class="hidden modal-back">
+  <div class="modal glass" role="dialog" aria-modal="true" aria-labelledby="securityModalTitle">
+    <div class="modal-grip" aria-hidden="true"></div>
+    <h3 class="modal-title">
+      <span><small>Accès &amp; protection</small><em id="securityModalTitle">Sécurité de l'appareil</em></span>
+      <button type="button" id="closeSecurityModalBtn" class="x-btn" aria-label="Fermer">✕</button>
+    </h3>
+    <div class="form-stack">
+      <div class="sec-row">
+        <div>
+          <strong>Compte connecté</strong>
+          <small id="secAccountLabel">—</small>
+        </div>
+        <button type="button" id="secLockNowBtn" class="btn-aurora sm">Verrouiller</button>
+      </div>
+      <div class="sec-row">
+        <div>
+          <strong>Code PIN rapide</strong>
+          <small id="secPinState">Non configuré</small>
+        </div>
+        <button type="button" id="secConfigurePinBtn" class="btn-ghost sm">Définir / Modifier</button>
+      </div>
+      <div class="sec-row">
+        <div>
+          <strong>Biométrie (Empreinte / Face ID)</strong>
+          <small id="secBioState">Vérification…</small>
+        </div>
+        <button type="button" id="secToggleBioBtn" class="btn-ghost sm hidden">Activer</button>
+      </div>
+      <div class="sec-row">
+        <div>
+          <strong>Verrouillage automatique</strong>
+          <small>Après inactivité sur cet appareil</small>
+        </div>
+        <select id="secAutoLockSelect" aria-label="Délai de verrouillage automatique">
+          <option value="1">1 min</option>
+          <option value="5">5 min</option>
+          <option value="15">15 min</option>
+          <option value="30">30 min</option>
+          <option value="0">Désactivé</option>
+        </select>
+      </div>
+      <div class="sec-row">
+        <div>
+          <strong>Verrouiller en quittant l'appli</strong>
+          <small>Pratique mais redemande le PIN à chaque retour</small>
+        </div>
+        <input type="checkbox" id="secLockOnHide" aria-label="Verrouiller en quittant l'application" />
+      </div>
+      <p class="lock-note">
+        <strong>Rappel :</strong> PIN &amp; biométrie WebAuthn protègent l'accès visuel local sur cet appareil.
+        Vos données distantes sont protégées par Supabase Auth + RLS, et vos PDF du coffre-fort par chiffrement AES-256-GCM.
+      </p>
+      <div class="sheet-actions">
+        <button type="button" id="secSignOutBtn" class="btn-ghost btn-danger-ghost sm">Se déconnecter</button>
+        <button type="button" id="secDoneBtn" class="btn-aurora sm">Fermer</button>
+      </div>
+    </div>
+  </div>
+</div>

@@ -1,0 +1,151 @@
+<!-- COFFRE-FORT CHIFFRÉ (sous-chapitre dédié, sans saturer le dock mobile) -->
+<section id="vault-section" class="chapter" data-mood="sac">
+  <div class="wrap">
+    <div class="chap-head reveal">
+      <span class="chap-num" aria-hidden="true">VI·B</span>
+      <p class="chap-kicker">Coffre-fort chiffré</p>
+      <h2 class="chap-title">Documents <em>sensibles</em></h2>
+      <p class="chap-sub">PDF d'hébergements, papiers d'identité, billets et assurances chiffrés de bout en bout (AES-256-GCM) avant envoi vers Supabase Storage privé.</p>
+    </div>
+
+    <div class="panel reveal">
+      <div class="panel-head">
+        <div class="panel-title">
+          <span class="ico vault"><i data-lucide="lock-keyhole"></i></span>
+          <div>
+            <h3>Coffre-fort privé (E2EE)</h3>
+            <small>Chiffrement local AES-256-GCM · Hors-ligne via IndexedDB chiffré</small>
+          </div>
+        </div>
+        <span id="vaultStatePill" class="vault-status-pill">Verrouillé</span>
+      </div>
+
+      <div class="vault-wrap">
+        <!-- Vue verrouillée : saisie phrase secrète -->
+        <div id="vaultLockedView" class="vault-unlock-box">
+          <h4>Déverrouiller le coffre-fort</h4>
+          <p id="vaultUnlockDesc">Saisissez la phrase secrète partagée du coffre. Elle reste uniquement en mémoire (jamais envoyée au serveur ni enregistrée en clair).</p>
+          <div id="vaultUnlockErr" class="vault-err hidden" role="alert"></div>
+          <form id="vaultUnlockForm" class="form-stack" novalidate>
+            <div class="fld">
+              <label for="vaultPassphraseInput">Phrase secrète du coffre</label>
+              <input type="password" id="vaultPassphraseInput" autocomplete="off" placeholder="Min. 8 caractères (phrase longue recommandée)" required />
+            </div>
+            <div id="vaultConfirmWrap" class="fld hidden">
+              <label for="vaultPassphraseConfirm">Confirmer la phrase secrète</label>
+              <input type="password" id="vaultPassphraseConfirm" autocomplete="off" placeholder="Ressaisir pour initialiser le coffre" />
+            </div>
+            <button type="submit" id="vaultUnlockSubmit" class="btn-aurora w-full">Déverrouiller</button>
+          </form>
+          <p class="vault-warn">
+            <strong>Important :</strong> en cas d'oubli de la phrase secrète, les documents chiffrés déjà stockés sont définitivement irrécupérables (chiffrement zéro-connaissance).
+          </p>
+        </div>
+
+        <!-- Vue déverrouillée -->
+        <div id="vaultUnlockedView" class="vault-wrap hidden">
+          <div class="vault-banner">
+            <span><strong>Coffre déverrouillé en mémoire</strong> · Chiffrement PBKDF2-SHA256 (250 000 itér.) + AES-256-GCM</span>
+            <div class="foot-btns">
+              <button type="button" id="vaultToggleUploadBtn" class="btn-aurora sm">+ Ajouter un fichier</button>
+              <button type="button" id="vaultLockBtn" class="btn-ghost sm"><i data-lucide="lock"></i> Verrouiller</button>
+            </div>
+          </div>
+
+          <!-- Formulaire d'ajout chiffré -->
+          <form id="vaultUploadForm" class="vault-upload hidden" novalidate>
+            <div class="form-grid">
+              <div class="fld">
+                <label for="vaultDocTitle">Titre court (évitez les numéros sensibles)</label>
+                <input type="text" id="vaultDocTitle" placeholder="Ex: Passeport C., Résa Nuit 2" required />
+              </div>
+              <div class="fld">
+                <label for="vaultDocCat">Catégorie</label>
+                <select id="vaultDocCat">
+                  <option value="hebergement">Hébergement</option>
+                  <option value="identite">Identité</option>
+                  <option value="vol">Vol</option>
+                  <option value="voiture">Voiture</option>
+                  <option value="assurance">Assurance</option>
+                  <option value="autre">Autre</option>
+                </select>
+              </div>
+              <div class="fld span2" id="vaultNightFieldWrap">
+                <label for="vaultDocNight">Lier à une nuitée (optionnel)</label>
+                <select id="vaultDocNight">
+                  <option value="">Aucune nuit liée</option>
+                  <option value="1">Nuit 1</option>
+                  <option value="2">Nuit 2</option>
+                  <option value="3">Nuit 3</option>
+                  <option value="4">Nuit 4</option>
+                  <option value="5">Nuit 5</option>
+                  <option value="6">Nuit 6</option>
+                  <option value="7">Nuit 7</option>
+                </select>
+              </div>
+              <div class="fld span2">
+                <label for="vaultFileInput">Fichier (PDF, JPG, PNG, WEBP · max 10 Mo)</label>
+                <input type="file" id="vaultFileInput" class="vault-file-input" accept="application/pdf,image/jpeg,image/png,image/webp" required />
+              </div>
+            </div>
+            <label class="vault-check-inline">
+              <input type="checkbox" id="vaultKeepOffline" checked />
+              <span>Conserver la copie chiffrée hors-ligne sur cet appareil (IndexedDB)</span>
+            </label>
+            <div id="vaultUploadErr" class="vault-err hidden" role="alert"></div>
+            <div class="sheet-actions">
+              <button type="button" id="vaultCancelUploadBtn" class="btn-quiet">Annuler</button>
+              <button type="submit" id="vaultUploadSubmit" class="btn-aurora sm">Chiffrer &amp; envoyer</button>
+            </div>
+          </form>
+
+          <!-- Filtres et recherche -->
+          <div class="vault-toolbar">
+            <div class="vault-search">
+              <i data-lucide="search"></i>
+              <input type="search" id="vaultSearchInput" placeholder="Rechercher un document…" aria-label="Rechercher dans le coffre-fort" />
+            </div>
+            <div class="vault-cats" role="group" aria-label="Filtrer par catégorie">
+              <button type="button" class="vault-cat on" data-vault-cat="all">Tout</button>
+              <button type="button" class="vault-cat" data-vault-cat="identite">Identité</button>
+              <button type="button" class="vault-cat" data-vault-cat="hebergement">Hébergements</button>
+              <button type="button" class="vault-cat" data-vault-cat="vol">Vols</button>
+              <button type="button" class="vault-cat" data-vault-cat="voiture">Voiture</button>
+              <button type="button" class="vault-cat" data-vault-cat="assurance">Assurance</button>
+              <button type="button" class="vault-cat" data-vault-cat="autre">Autre</button>
+            </div>
+          </div>
+
+          <div id="vaultListErr" class="vault-err hidden" role="alert"></div>
+          <div id="vaultDocsList" class="vault-list"></div>
+
+          <div class="vault-storage-bar">
+            <span id="vaultOfflineUsage">Cache chiffré local : 0 Mo</span>
+            <div class="foot-btns">
+              <button type="button" id="vaultExportEncBtn" class="btn-ghost sm">Export chiffré (.ivault)</button>
+              <button type="button" id="vaultPurgeCacheBtn" class="btn-quiet danger">Purger le cache local</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Modale aperçu déchiffré -->
+<div id="vaultPreviewModal" class="hidden modal-back">
+  <div class="modal glass" role="dialog" aria-modal="true" aria-labelledby="vaultPreviewTitle">
+    <h3 class="modal-title">
+      <span><small>Document déchiffré (mémoire locale uniquement)</small><em id="vaultPreviewTitle">Aperçu</em></span>
+      <button type="button" id="closeVaultPreviewBtn" class="x-btn" aria-label="Fermer l'aperçu">✕</button>
+    </h3>
+    <div id="vaultPreviewBody" class="vault-preview-body"></div>
+    <div class="vault-preview-foot">
+      <small id="vaultPreviewMeta">—</small>
+      <div class="foot-btns">
+        <a id="vaultOpenTabLink" class="btn-ghost sm" target="_blank" rel="noopener noreferrer">Ouvrir</a>
+        <a id="vaultDownloadLink" class="btn-aurora sm" download>Télécharger</a>
+      </div>
+    </div>
+  </div>
+</div>
